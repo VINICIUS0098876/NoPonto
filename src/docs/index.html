@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Alarme Ônibus</title>
+    <style>
+        body { font-family: Arial, sans-serif; text-align: center; padding-top: 50px; background-color: #121212; color: #FFF; }
+        .loader { border: 4px solid #333; border-top: 4px solid #007BFF; border-radius: 50%; width: 40px; height: 40px; animation: spin 1s linear infinite; margin: 20px auto; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    </style>
+    <script>
+        window.onload = function() {
+            // Pega os dados do ponto na URL (ex: ?title=Casa&lat=...)
+            var queryString = window.location.search;
+            
+            // Monta o link mágico do seu app
+            var appLink = "busalert://share" + queryString;
+            
+            // Força o navegador a abrir o aplicativo!
+            window.location.replace(appLink);
+
+            // Mensagem caso o amigo não tenha o app instalado
+            setTimeout(function() {
+                document.getElementById("message").innerHTML = "Parece que você não tem o <b>Alarme Ônibus</b> instalado.<br><br>Fale com o Vinicius para baixar o app!";
+                document.getElementById("loader").style.display = "none";
+            }, 2500);
+        }
+    </script>
+</head>
+<body>
+    <h2>Abrindo Alarme Ônibus...</h2>
+    <div id="loader" class="loader"></div>
+    <p id="message">Aguarde um momento.</p>
+</body>
+</html>

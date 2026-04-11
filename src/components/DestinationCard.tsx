@@ -7,12 +7,13 @@ interface Props {
   radius_meters: number;
   sound_enabled: number;
   vibration_enabled: number;
-  is_active: number; // 📍 Propriedade Nova
-  onToggle: () => void; // 📍 Função Nova
+  is_active: number; 
+  onToggle: () => void; 
   onDelete: () => void;
+  onShare: () => void; // 📍 NOVA FUNÇÃO DE COMPARTILHAR
 }
 
-export default function DestinationCard({ title, radius_meters, sound_enabled, vibration_enabled, is_active, onToggle, onDelete }: Props) {
+export default function DestinationCard({ title, radius_meters, sound_enabled, vibration_enabled, is_active, onToggle, onDelete, onShare }: Props) {
   return (
     <View style={[styles.card, is_active === 0 && styles.cardInactive]}>
       <View style={styles.infoContainer}>
@@ -25,13 +26,17 @@ export default function DestinationCard({ title, radius_meters, sound_enabled, v
       </View>
 
       <View style={styles.actionsContainer}>
-        {/* 📍 A CHAVINHA MAGICA */}
         <Switch
           value={is_active === 1}
           onValueChange={onToggle}
           trackColor={{ false: '#ccc', true: '#007BFF' }}
         />
-        <TouchableOpacity onPress={onDelete} style={styles.deleteBtn}>
+        {/* 📍 NOVO BOTÃO DE COMPARTILHAR */}
+        <TouchableOpacity onPress={onShare} style={styles.actionBtn}>
+          <MaterialIcons name="share" size={24} color="#007BFF" />
+        </TouchableOpacity>
+        
+        <TouchableOpacity onPress={onDelete} style={styles.actionBtn}>
           <MaterialIcons name="delete" size={24} color="#FF3B30" />
         </TouchableOpacity>
       </View>
@@ -47,6 +52,6 @@ const styles = StyleSheet.create({
   textInactive: { textDecorationLine: 'line-through', color: '#888' },
   subtitle: { fontSize: 13, color: '#666', marginTop: 2 },
   iconsRow: { flexDirection: 'row', marginTop: 5 },
-  actionsContainer: { flexDirection: 'row', alignItems: 'center', gap: 15 },
-  deleteBtn: { padding: 5 }
+  actionsContainer: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  actionBtn: { padding: 5 }
 });

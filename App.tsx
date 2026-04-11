@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef } from 'react';
 import { StatusBar } from 'expo-status-bar';
-import { StyleSheet, Text, View, TextInput, ActivityIndicator, Vibration, Alert, TouchableOpacity, PermissionsAndroid, Platform, Animated, Easing, Dimensions, KeyboardAvoidingView } from 'react-native';
+import { StyleSheet, Text, View, TextInput, ActivityIndicator, Vibration, Alert, TouchableOpacity, PermissionsAndroid, Platform, Animated, Easing, Dimensions, KeyboardAvoidingView, Linking } from 'react-native';
 import MapView, { Marker, Circle } from 'react-native-maps';
 import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
@@ -49,6 +49,8 @@ export interface Destination {
   sound_enabled: number;
   vibration_enabled: number;
   is_active: number;
+  contact_phone?: string;    
+  contact_message?: string;  
 }
 
 const LOCATION_TASK_NAME = 'background-location-task';
@@ -60,12 +62,20 @@ TaskManager.defineTask(LOCATION_TASK_NAME, async ({ data, error }) => {
 export default function App() {
   const [isAppReady, setIsAppReady] = useState(false);
   const [title, setTitle] = useState('');
+  
+  const [contactPhone, setContactPhone] = useState('');
+  const [contactMessage, setContactMessage] = useState('');
+
+  const [isModalVisible, setIsModalVisible] = useState(false);
+
   const [searchQuery, setSearchQuery] = useState('');
   const [isSearching, setIsSearching] = useState(false);
   const [destinations, setDestinations] = useState<Destination[]>([]);
   const [location, setLocation] = useState<Location.LocationObject | null>(null);
   const soundRef = useRef<Audio.Sound | null>(null);
   const [triggeredAlarms, setTriggeredAlarms] = useState<number[]>([]);
+
+  const [isHighAccuracy, setIsHighAccuracy] = useState(true);
 
   const [radius, setRadius] = useState(500);
   const [soundEnabled, setSoundEnabled] = useState(true);
@@ -139,6 +149,31 @@ export default function App() {
     Vibration.cancel();
   }
 
+const sendWhatsApp = (phone: string, message: string) => {
+    if (!phone) return;
+    const cleanPhone = phone.replace(/\D/g, ''); 
+    const url = `whatsapp://send?phone=${cleanPhone}&text=${encodeURIComponent(message)}`;
+    
+    // 📍 TIRAMOS O "canOpenURL" E MANDAMOS ABRIR DIRETO
+    Linking.openURL(url).catch(() => {
+      Alert.alert("Aviso", "Não foi possível abrir o WhatsApp. Verifique se ele está instalado.");
+    });
+  };
+
+// 📍 NOVA FUNÇÃO PARA COMPARTILHAR O PONTO
+  const handleShareLocation = (dest: Destination) => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    
+    // 📍 AGORA USAMOS O LINK DO SEU GITHUB!
+    const link = `https://vinicius0098876.github.io/BusAlert/?title=${encodeURIComponent(dest.title)}&lat=${dest.latitude}&lng=${dest.longitude}&radius=${dest.radius_meters}`;
+    
+    const message = `📍 Salva esse ponto no seu Alarme de Ônibus:\n\n${link}`;
+    
+    Linking.openURL(`whatsapp://send?text=${encodeURIComponent(message)}`).catch(() => {
+      Alert.alert("Aviso", "Ocorreu um erro ao tentar abrir o WhatsApp.");
+    });
+  };
+
   useEffect(() => {
     async function prepareApp() {
       try {
@@ -151,11 +186,15 @@ export default function App() {
             radius_meters INTEGER NOT NULL,
             sound_enabled INTEGER DEFAULT 1,
             vibration_enabled INTEGER DEFAULT 1,
-            is_active INTEGER DEFAULT 1
+            is_active INTEGER DEFAULT 1,
+            contact_phone TEXT,
+            contact_message TEXT
           );
         `);
         
         try { db.execSync('ALTER TABLE destinations ADD COLUMN is_active INTEGER DEFAULT 1;'); } catch (e) { }
+        try { db.execSync('ALTER TABLE destinations ADD COLUMN contact_phone TEXT;'); } catch (e) { }
+        try { db.execSync('ALTER TABLE destinations ADD COLUMN contact_message TEXT;'); } catch (e) { }
 
         loadDestinations();
 
@@ -172,7 +211,7 @@ export default function App() {
         let { status: fgStatus } = await Location.requestForegroundPermissionsAsync();
         
         if (fgStatus === 'granted') {
-          let { status: bgStatus } = await Location.requestBackgroundPermissionsAsync();
+          await Location.requestBackgroundPermissionsAsync();
           await Audio.setAudioModeAsync({ staysActiveInBackground: true, playsInSilentModeIOS: true });
 
           try {
@@ -182,19 +221,6 @@ export default function App() {
               if (!selectedLocation) setSelectedLocation({ latitude: fastLocation.coords.latitude, longitude: fastLocation.coords.longitude });
             }
           } catch (e) { console.log("Aguardando satélite..."); }
-
-          Location.watchPositionAsync(
-            { accuracy: Location.Accuracy.High, timeInterval: 3000, distanceInterval: 5 },
-            (newLocation) => { setLocation(newLocation); }
-          );
-
-          if (bgStatus === 'granted') {
-            await Location.startLocationUpdatesAsync(LOCATION_TASK_NAME, {
-              accuracy: Location.Accuracy.High,
-              distanceInterval: 5,
-              foregroundService: { notificationTitle: "Alarme Ativo", notificationBody: "Monitorando seu trajeto..." },
-            });
-          }
         }
       } catch (e) {
         console.log("Erro geral:", e);
@@ -204,27 +230,162 @@ export default function App() {
     }
 
     prepareApp();
-
-    return () => { Location.stopLocationUpdatesAsync(LOCATION_TASK_NAME).catch(() => {}); };
   }, []);
+
+  // 📍 NOVO "OUVINTE" DE DEEP LINKS (FICA ESPERANDO UM LINK EXTERNO ABRIR O APP)
+  useEffect(() => {
+    const handleDeepLink = (event: { url: string }) => {
+      let { url } = event;
+      if (!url) return;
+
+      if (url.includes("busalert://share")) {
+        try {
+          // Desmonta a URL recebida (Extrai os dados)
+          const queryString = url.split('?')[1];
+          if (!queryString) return;
+          
+          const params = queryString.split('&').reduce((acc, current) => {
+            const [key, value] = current.split('=');
+            acc[key] = decodeURIComponent(value);
+            return acc;
+          }, {} as Record<string, string>);
+
+          const sharedTitle = params.title || "Ponto Recebido";
+          const sharedLat = parseFloat(params.lat || "0");
+          const sharedLng = parseFloat(params.lng || "0");
+          const sharedRadius = parseInt(params.radius || "500", 10);
+
+          if (sharedLat !== 0) {
+            Alert.alert(
+              "Novo Ponto Recebido! 📍",
+              `Deseja salvar o alarme para "${sharedTitle}"?`,
+              [
+                { text: "Cancelar", style: "cancel" },
+                { text: "Salvar", onPress: () => {
+                  try {
+                    db.runSync(
+                      'INSERT INTO destinations (title, latitude, longitude, radius_meters, sound_enabled, vibration_enabled, is_active) VALUES (?, ?, ?, ?, 1, 1, 1)',
+                      [sharedTitle, sharedLat, sharedLng, sharedRadius]
+                    );
+                    loadDestinations();
+                    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+                  } catch (e) { console.log(e); }
+                }}
+              ]
+            );
+          }
+        } catch (e) {
+          console.log("Erro ao interceptar Link", e);
+        }
+      }
+    };
+
+    // Escuta caso o app já esteja aberto em segundo plano
+    const subscription = Linking.addEventListener('url', handleDeepLink);
+
+    // Escuta caso o app tenha sido aberto "do zero" pelo clique do link
+    Linking.getInitialURL().then((url) => {
+      if (url) handleDeepLink({ url });
+    });
+
+    return () => subscription.remove();
+  }, []);
+
+
+  useEffect(() => {
+    let locationSub: Location.LocationSubscription | null = null;
+
+    async function startDynamicTracking() {
+      if (!isAppReady) return;
+
+      let { status: fgStatus } = await Location.getForegroundPermissionsAsync();
+      if (fgStatus !== 'granted') return;
+
+      const accuracy = isHighAccuracy ? Location.Accuracy.High : Location.Accuracy.Balanced;
+      const distanceInterval = isHighAccuracy ? 5 : 50; 
+      const timeInterval = isHighAccuracy ? 3000 : 15000; 
+
+      locationSub = await Location.watchPositionAsync(
+        { accuracy, timeInterval, distanceInterval },
+        (newLocation) => { setLocation(newLocation); }
+      );
+
+      let { status: bgStatus } = await Location.getBackgroundPermissionsAsync();
+      if (bgStatus === 'granted') {
+        const isRegistered = await TaskManager.isTaskRegisteredAsync(LOCATION_TASK_NAME);
+        if (isRegistered) {
+          await Location.stopLocationUpdatesAsync(LOCATION_TASK_NAME); 
+        }
+
+        await Location.startLocationUpdatesAsync(LOCATION_TASK_NAME, {
+          accuracy,
+          distanceInterval,
+          foregroundService: {
+            notificationTitle: isHighAccuracy ? "Alarme: 🎯 Alta Precisão" : "Alarme: 🔋 Economia de Bateria",
+            notificationBody: isHighAccuracy ? "Monitorando chegada ao destino..." : "Longe do destino. Modo cruzeiro ativo.",
+          },
+        });
+      }
+    }
+
+    startDynamicTracking();
+
+    return () => {
+      if (locationSub) locationSub.remove();
+    };
+  }, [isHighAccuracy, isAppReady]); 
 
   useEffect(() => {
     if (location && destinations.length > 0) {
-      destinations.forEach((item) => {
-        const dist = getDistanceInMeters(location.coords.latitude, location.coords.longitude, item.latitude, item.longitude);
-        
-        if (dist <= item.radius_meters && !triggeredAlarms.includes(item.id) && item.is_active === 1) {
-          setTriggeredAlarms((prev) => [...prev, item.id]);
-          
-          if (item.vibration_enabled === 1) Vibration.vibrate([1000, 1000], true);
-          if (item.sound_enabled === 1) playAlarmSound(); 
-          
-          db.runSync('UPDATE destinations SET is_active = 0 WHERE id = ?', [item.id]);
-          loadDestinations();
+      
+      let minDistanceToActiveAlarm = Infinity;
 
-          Alert.alert("ACORDA! 🚌", `Chegou em: ${item.title}`, [{ text: "Desligar Alarme", onPress: () => stopAlarmSound() }], { cancelable: false });
+      destinations.forEach((item) => {
+        if (item.is_active === 1 && !triggeredAlarms.includes(item.id)) {
+          
+          const dist = getDistanceInMeters(location.coords.latitude, location.coords.longitude, item.latitude, item.longitude);
+          
+          if (dist < minDistanceToActiveAlarm) {
+            minDistanceToActiveAlarm = dist;
+          }
+          
+          if (dist <= item.radius_meters) {
+            setTriggeredAlarms((prev) => [...prev, item.id]);
+            
+            if (item.vibration_enabled === 1) Vibration.vibrate([1000, 1000], true);
+            if (item.sound_enabled === 1) playAlarmSound(); 
+            
+            db.runSync('UPDATE destinations SET is_active = 0 WHERE id = ?', [item.id]);
+            loadDestinations();
+
+            const alertButtons: import('react-native').AlertButton[] = [
+              { text: "Desligar Alarme", onPress: () => { stopAlarmSound(); } }
+            ];
+            
+            if (item.contact_phone && item.contact_phone.trim() !== '') {
+              alertButtons.push({
+                text: "Avisar no WhatsApp",
+                onPress: () => {
+                  stopAlarmSound();
+                  sendWhatsApp(item.contact_phone!, item.contact_message || `Já estou chegando em ${item.title}!`);
+                }
+              });
+            }
+
+            Alert.alert("ACORDA! 🚌", `Chegou em: ${item.title}`, alertButtons, { cancelable: false });
+          }
         }
       });
+
+      if (minDistanceToActiveAlarm !== Infinity) {
+        if (minDistanceToActiveAlarm > 3000 && isHighAccuracy) {
+          setIsHighAccuracy(false);
+          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+        } else if (minDistanceToActiveAlarm <= 3000 && !isHighAccuracy) {
+          setIsHighAccuracy(true);
+          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+        }
+      }
     }
   }, [location, destinations, triggeredAlarms]);
 
@@ -244,14 +405,15 @@ export default function App() {
     
     try {
       db.runSync(
-        'INSERT INTO destinations (title, latitude, longitude, radius_meters, sound_enabled, vibration_enabled, is_active) VALUES (?, ?, ?, ?, ?, ?, 1)',
-        [title, selectedLocation.latitude, selectedLocation.longitude, radius, soundEnabled ? 1 : 0, vibrationEnabled ? 1 : 0]
+        'INSERT INTO destinations (title, latitude, longitude, radius_meters, sound_enabled, vibration_enabled, is_active, contact_phone, contact_message) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)',
+        [title, selectedLocation.latitude, selectedLocation.longitude, radius, soundEnabled ? 1 : 0, vibrationEnabled ? 1 : 0, contactPhone, contactMessage]
       );
       setTitle('');
+      setContactPhone('');     
+      setContactMessage('');   
       loadDestinations();
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); 
-      setIsPanelExpanded(false); 
-      togglePanel(); 
+      setIsModalVisible(false); 
     } catch (error) { 
       Alert.alert("Erro ao Salvar", "Não foi possível salvar o ponto."); 
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
@@ -305,6 +467,8 @@ export default function App() {
     );
   }
 
+  const hasActiveDestination = destinations.some(d => d.is_active === 1);
+
   return (
     <KeyboardAvoidingView 
       style={[styles.container, { backgroundColor: isNightTime ? '#121212' : '#FFF' }]}
@@ -346,7 +510,19 @@ export default function App() {
           </View>
         )}
 
-        {/* 📍 A CEREJA DO BOLO: O Botão de Recentralizar Voltou! */}
+        {hasActiveDestination && (
+          <View style={[styles.accuracyBadge, { backgroundColor: isNightTime ? '#333' : '#FFF' }]}>
+            <MaterialIcons 
+              name={isHighAccuracy ? "gps-fixed" : "battery-charging-full"} 
+              size={18} 
+              color={isHighAccuracy ? "#FF3B30" : "#34C759"} 
+            />
+            <Text style={[styles.accuracyBadgeText, { color: isHighAccuracy ? "#FF3B30" : "#34C759" }]}>
+              {isHighAccuracy ? "Sinal GPS: Alta Precisão" : "Sinal GPS: Economia"}
+            </Text>
+          </View>
+        )}
+
         {location && (
           <TouchableOpacity style={[styles.centerButton, { backgroundColor: isNightTime ? '#333' : '#FFF' }]} onPress={centerOnMe}>
             <MaterialIcons name="my-location" size={24} color={isNightTime ? "#4da6ff" : "#007BFF"} />
@@ -384,10 +560,17 @@ export default function App() {
         setVibrationEnabled={setVibrationEnabled}
         title={title}
         setTitle={setTitle}
+        contactPhone={contactPhone}             
+        setContactPhone={setContactPhone}       
+        contactMessage={contactMessage}         
+        setContactMessage={setContactMessage}   
         handleSave={handleSave}
         destinations={destinations}
         handleToggleActive={handleToggleActive}
         handleDelete={handleDelete}
+        handleShare={handleShareLocation}       // 📍 PASSANDO A FUNÇÃO DE COMPARTILHAR AQUI
+        isModalVisible={isModalVisible}         
+        setIsModalVisible={setIsModalVisible}   
       />
 
       <StatusBar style={isNightTime ? "light" : "dark"} />
@@ -404,4 +587,6 @@ const styles = StyleSheet.create({
   searchInput: { flex: 1, height: 40, paddingHorizontal: 15 },
   searchButton: { backgroundColor: '#007BFF', width: 40, height: 40, borderRadius: 8, justifyContent: 'center', alignItems: 'center' },
   centerButton: { position: 'absolute', bottom: 40, right: 15, padding: 10, borderRadius: 30, elevation: 5 }, 
+  accuracyBadge: { position: 'absolute', top: 110, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', paddingHorizontal: 15, paddingVertical: 8, borderRadius: 20, elevation: 6, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.25, shadowRadius: 3.84 },
+  accuracyBadgeText: { marginLeft: 6, fontSize: 13, fontWeight: 'bold' }
 });
