@@ -37,11 +37,6 @@ Quando o usuário entra no raio definido, o app toca um alarme sonoro e vibra, g
   - **Microinterações e Retorno Tátil:** Uso de Haptics em switches e sliders e estados vazios bem comunicados visivelmente.
 - **🗂 Histórico Offline:** Salve e acesse destinos favoritos e configurações, mesmo sem internet.
 
-<div align="center">
-  [ Imagens ou GIFs do App em funcionamento ]  
-  [ ]
-</div>
-
 ---
 
 ## Tecnologias Utilizadas
