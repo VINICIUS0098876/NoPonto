@@ -1,121 +1,97 @@
-# 🚍 Alarme de Ponto (Bus Alarm)
+# NoPonto
 
-**Nunca mais perca o seu ponto!**  
-Um app mobile nativo que garante seu descanso no ônibus sem o risco de passar do local de destino. Ideal para quem estuda ou trabalha até tarde e quer dormir tranquilo no trajeto.
+Alarme baseado em geolocalização para transporte público — monitora a distância até o seu destino e dispara um alarme sonoro mesmo com o app minimizado ou a tela bloqueada.
 
-[![React Native](https://img.shields.io/badge/React%20Native-20232A?style=for-the-badge&logo=react&logoColor=61DAFB)](https://reactnative.dev/)
-[![Expo](https://img.shields.io/badge/Expo-000020?style=for-the-badge&logo=expo&logoColor=white)](https://expo.dev/)
-[![Google Maps](https://img.shields.io/badge/Maps-Google%20Maps-blue?style=for-the-badge&logo=googlemaps&logoColor=white)](https://github.com/react-native-maps/react-native-maps)
-[![MIT License](https://img.shields.io/badge/license-MIT-green.svg?style=for-the-badge)](LICENSE)
+![React Native](https://img.shields.io/badge/React%20Native-0.81-20232A?logo=react&logoColor=61DAFB&style=flat-square)
+![Expo](https://img.shields.io/badge/Expo-SDK%2054-000020?logo=expo&logoColor=white&style=flat-square)
+![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6?logo=typescript&logoColor=white&style=flat-square)
+![Android](https://img.shields.io/badge/Android-3DDC84?logo=android&logoColor=white&style=flat-square)
+![Status](https://img.shields.io/badge/status-v1.0%20%E2%80%A2%20Beta-F59E0B?style=flat-square)
 
----
+## Sobre o projeto
 
-## O Problema vs. A Solução 🚦
+Quem depende de ônibus, metrô ou trem em trajetos longos — especialmente à noite — corre o risco de cochilar e passar do ponto. O NoPonto resolve isso: o usuário escolhe um destino no mapa, define um raio de alerta e o app passa a monitorar a localização em segundo plano. Ao entrar no raio configurado, dispara um alarme sonoro e vibratório, com opção de agendamento automático por dia da semana e horário.
 
-**O Problema:**  
-Muitos profissionais e estudantes recorrem ao transporte público em horários noturnos e, pelo cansaço, acabam dormindo e perdendo o ponto de descida — o que pode causar atrasos, riscos à segurança ou simplesmente mais tempo no trajeto.
+## Funcionalidades principais
 
-**A Solução:**  
-O “Alarme de Ponto” permite que o usuário:
-- Selecione um destino no mapa,
-- Defina um raio de alerta (ex: 500 metros),
-- Ative um alarme inteligente que monitora a localização mesmo em segundo plano.
-Quando o usuário entra no raio definido, o app toca um alarme sonoro e vibra, garantindo que acorde a tempo!  
-*(Funciona mesmo com a tela bloqueada ou o celular no bolso!)*
+- **Monitoramento contínuo em segundo plano** via `expo-task-manager` e serviço de primeiro plano (foreground service) no Android — continua funcionando com o app minimizado ou a tela bloqueada.
+- **Mapa interativo** com tema claro/escuro automático (baseado no horário) ou manual, renderizado via WebView com Leaflet e tiles do MapTiler.
+- **Busca de endereços** com debounce e seleção rápida tocando diretamente no mapa.
+- **Alarmes configuráveis:** raio de alerta personalizável (chips rápidos de 300–1000m ou slider customizado, validado no intervalo de 100–5000m), som, vibração, toque personalizado e agendamento inteligente por dias da semana e horário.
+- **Armazenamento 100% local e offline-first** com `expo-sqlite` — o app funciona sem conexão, exceto para carregar os tiles do mapa e a busca de endereços.
 
----
+## Arquitetura e segurança
 
-## Features Principais ✨
+O código é organizado separando a camada visual da lógica de negócio e dos serviços de baixo nível:
 
-- **📍 Seleção Intuitiva no Mapa:** Escolha rápida e fácil do destino com integração ao Google Maps.
-- **🔔 Alarme Inteligente:** Disparo automático ao entrar no raio pré-configurado, com áudio e vibração.
-- **⚡️ Rastreamento em Background:** Monitoramento contínuo com uso eficiente de bateria.
-- **🎨 UX Diferenciada:**
-  - **Bottom Sheet Animado:** Painel retrátil feito do zero com animações suaves para expandir/minimizar o mapa.
-  - **Dark Mode Dinâmico:** O app detecta o horário do sistema (entre 18h e 06h) e ativa automaticamente o modo noturno, protegendo a visão em ambientes escuros.
-  - **Keyboard Handling:** Campos nunca ficam escondidos graças ao KeyboardAvoidingView.
-  - **Microinterações e Retorno Tátil:** Uso de Haptics em switches e sliders e estados vazios bem comunicados visivelmente.
-- **🗂 Histórico Offline:** Salve e acesse destinos favoritos e configurações, mesmo sem internet.
+```
+src/
+├── theme/        # Tokens de design (cores, espaçamento, raios) para os modos claro e escuro
+├── hooks/        # Estado e efeitos desacoplados da UI (GPS, destinos, tema)
+├── components/   # Camada de apresentação (mapa, modais, cards, telas de estado)
+├── services/     # Integrações de baixo nível (SQLite, geolocalização, notificações, alarme)
+└── utils/        # Validação de entrada, logging e cálculo de distância
+```
 
----
+Decisões de confiabilidade e segurança:
 
-## Tecnologias Utilizadas
+- **Desacoplamento entre UI e background:** a lógica de `TaskManager`, `AlarmService` e `NotificationService` roda isolada nos `services/`, consumida pelos hooks (`useGpsStatus`, `useDestinations`) sem acoplamento direto com os componentes visuais.
+- **Queries SQLite 100% parametrizadas** em `StorageService.ts` — nenhuma interpolação de string nas queries.
+- **Sanitização de entrada** (`utils/validation.ts`) aplicada em todo dado externo: título, raio, coordenadas e links de compartilhamento (deep link).
+- **Hardening da WebView** usada pelo mapa: `originWhitelist` restrito, `allowFileAccess` e `allowUniversalAccessFromFileURLs` desabilitados, `mixedContentMode="never"` e `javaScriptCanOpenWindowsAutomatically={false}`, reduzindo a superfície de ataque a XSS.
+- **Logs silenciados em produção:** `utils/logger.ts` só emite saída quando `__DEV__` é verdadeiro.
+- **`allowBackup: false`** no manifesto Android, impedindo a extração do banco local via backup não criptografado do sistema.
 
-- **Frontend:**  
-  - [React Native](https://reactnative.dev/) (com [Expo](https://expo.dev/))
-- **Mapas:**  
-  - [react-native-maps](https://github.com/react-native-maps/react-native-maps) (Google Maps)
-- **Rastreamento e Background:**  
-  - [expo-location](https://docs.expo.dev/versions/latest/sdk/location/)
-  - [expo-task-manager](https://docs.expo.dev/versions/latest/sdk/task-manager/)
-- **Banco de Dados Local:**  
-  - [expo-sqlite](https://docs.expo.dev/versions/latest/sdk/sqlite/)
-- **Áudio e Tato:**  
-  - [expo-av](https://docs.expo.dev/versions/latest/sdk/av/)
-  - [expo-haptics](https://docs.expo.dev/versions/latest/sdk/haptics/)
-- **UI Enhancements:**  
-  - API Animated do React Native
-  - KeyboardAvoidingView
+## Como rodar localmente
 
----
+### Pré-requisitos
 
-## Desafios Técnicos Superados 🛠️
+- [Node.js](https://nodejs.org/) 18 ou superior (recomendado 20 LTS)
+- [EAS CLI](https://docs.expo.dev/eas/) (`npm install -g eas-cli`)
+- Um dispositivo Android físico ou emulador com um **dev-client** instalado — o app usa módulos nativos (`expo-location`, `expo-task-manager`, `expo-notifications`, `expo-av`, `expo-sqlite`) e não roda no Expo Go
+- Uma chave gratuita do [MapTiler](https://www.maptiler.com/) para os tiles do mapa
 
-- **Rastreamento GPS em Background (Android 13+):**  
-  Com as novas restrições de privacidade e gerenciamento de energia a partir do Android 13, manter o rastreamento contínuo em segundo plano exigiu configuração detalhada de permissões, uso do `expo-task-manager` e adaptações para lidar com o gerenciamento agressivo de processos do sistema.
+### Passo a passo
 
-- **Painéis e Animações Customizadas na UI:**  
-  Implementar um bottom sheet animado sem dependências externas exigiu domínio da `Animated API` do React Native, além de múltiplos testes para garantir performance fluida em diferentes dispositivos.
+1. Clone o repositório:
 
----
-
-## Como rodar o projeto localmente 🚀
-
-<details>
-<summary><b>Passo a Passo</b></summary>
-
-1. **Clone este repositório:**
    ```bash
    git clone https://github.com/VINICIUS0098876/BusAlert.git
    cd BusAlert
    ```
 
-2. **Instale as dependências:**
+2. Instale as dependências:
+
    ```bash
    npm install
-   # ou
-   yarn
    ```
 
-3. **Instale o Expo CLI (caso não tenha):**
+3. Configure as variáveis de ambiente a partir do template:
+
    ```bash
-   npm install -g expo-cli
+   cp .env.example .env
    ```
 
-4. **Configure e adicione as permissões necessárias nos dispositivos Android/iOS.**  
-   Veja a documentação do [expo-location](https://docs.expo.dev/versions/latest/sdk/location/) para ajustes completos.
+   Edite `.env` e preencha `EXPO_PUBLIC_MAP_TILES_API_KEY` com sua chave do MapTiler.
 
-5. **Inicie o app:**
+4. Caso ainda não exista um dev-client instalado no aparelho/emulador, gere um:
+
    ```bash
-   expo start
+   eas build -p android --profile development
    ```
 
-6. **Abra no seu dispositivo via Expo Go**  
-   Escaneie o QR code que aparecerá no terminal ou painel web.
+5. Rode o app em modo desenvolvimento:
 
-🔒 **Nota:** Para funcionamento ideal do rastreamento em 2º plano, conceda todas as permissões de localização e desative otimizações de bateria para o app nas configurações do Android.
+   ```bash
+   npx expo start --dev-client
+   ```
 
-</details>
+6. Para gerar um APK de teste (preview), via EAS:
 
----
+   ```bash
+   eas build -p android --profile preview
+   ```
 
-## Licença
+## Status do projeto
 
-Distribuído sob a licença MIT. Veja [LICENSE](LICENSE) para mais detalhes.
-
----
-
-<div align="center">
-  <i>Desenvolvido com foco total em Experiência do Usuário e robustez arquitetural.<br>
-  Feito por Vinicius Guimarães Roberto</i>
-</div>
+O NoPonto está na fase **v1.0 • Beta**, em testes internos antes do lançamento em Acesso Antecipado na Google Play Store.
