@@ -1,5 +1,5 @@
 import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useRef } from 'react';
-import { View, Text, FlatList, StyleSheet, Animated, PanResponder, Dimensions, Pressable } from 'react-native';
+import { View, Text, FlatList, StyleSheet, Animated, PanResponder, Dimensions, Pressable, Linking, Alert } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { Destination } from '../types';
 import { useThemeMode } from '../hooks/useThemeMode';
@@ -14,6 +14,7 @@ const EXPANDED_TRANSLATE_Y = 0;
 const TAP_THRESHOLD_PX = 6;
 const FLING_VELOCITY_THRESHOLD = 0.3;
 const ANIMATION_DURATION = 280;
+const FEEDBACK_EMAIL_URL = 'mailto:viniciusg.r2303@gmail.com?subject=Feedback%20NoPonto%20Beta';
 
 export interface MainBottomSheetHandle {
   expand: () => void;
@@ -107,6 +108,19 @@ const MainBottomSheet = forwardRef<MainBottomSheetHandle, MainBottomSheetProps>(
 
   const hasDestinations = destinations.length > 0;
 
+  const handleSendFeedback = useCallback(async () => {
+    try {
+      const supported = await Linking.canOpenURL(FEEDBACK_EMAIL_URL);
+      if (!supported) {
+        Alert.alert("Nenhum app de e-mail", "Não encontramos um aplicativo de e-mail configurado neste aparelho.");
+        return;
+      }
+      await Linking.openURL(FEEDBACK_EMAIL_URL);
+    } catch (e) {
+      Alert.alert("Aviso", "Não foi possível abrir o aplicativo de e-mail.");
+    }
+  }, []);
+
   return (
     <Animated.View
       style={[
@@ -172,6 +186,13 @@ const MainBottomSheet = forwardRef<MainBottomSheetHandle, MainBottomSheetProps>(
               </Pressable>
             )}
           />
+
+          <View style={[styles.footer, { borderTopColor: colors.border }]}>
+            <Text style={[styles.footerBadge, { color: colors.textSecondary, borderColor: colors.border }]}>v1.0 • Beta</Text>
+            <Pressable onPress={handleSendFeedback} hitSlop={8}>
+              <Text style={[styles.feedbackText, { color: colors.textSecondary }]}>Enviar feedback</Text>
+            </Pressable>
+          </View>
         </>
       )}
     </Animated.View>
@@ -211,4 +232,10 @@ const styles = StyleSheet.create({
   listContent: { paddingBottom: spacing.xl },
   emptyState: { alignItems: 'center', justifyContent: 'center', marginTop: spacing.xxl, padding: spacing.xl },
   emptyStateText: { textAlign: 'center', marginTop: spacing.md, fontSize: 14 },
+  footer: {
+    flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: spacing.md,
+    paddingVertical: spacing.sm, borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  footerBadge: { fontSize: 11, fontWeight: '600', borderWidth: 1, borderRadius: radii.pill, paddingVertical: 2, paddingHorizontal: spacing.sm },
+  feedbackText: { fontSize: 12, fontWeight: '600', textDecorationLine: 'underline' },
 });

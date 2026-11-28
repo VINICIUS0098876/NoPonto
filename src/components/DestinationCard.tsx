@@ -19,9 +19,11 @@ interface Props {
 export default function DestinationCard({ title, radius_meters, sound_enabled, vibration_enabled, is_active, onToggle, onDelete, onShare }: Props) {
   const { colors } = useThemeMode();
   const isActive = is_active === 1;
-  // Usa sempre textSecondary (não colors.border, que ficava quase invisível no
-  // fundo escuro) — o estado inativo já é indicado pela opacidade do card inteiro.
-  const iconColor = colors.textSecondary;
+  // Quando inativo, o card inteiro ganha opacity 0.6 (cardInactive) — usar
+  // textSecondary nesse estado deixava os ícones quase invisíveis no fundo
+  // escuro (a opacidade do card multiplica em cima da própria cor já clara).
+  // textPrimary compensa essa multiplicação e mantém o contraste adequado.
+  const iconColor = isActive ? colors.textSecondary : colors.textPrimary;
 
   return (
     <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }, !isActive && styles.cardInactive]}>
