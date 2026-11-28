@@ -12,6 +12,31 @@ Alarme baseado em geolocalização para transporte público — monitora a dist�
 
 Quem depende de ônibus, metrô ou trem em trajetos longos — especialmente à noite — corre o risco de cochilar e passar do ponto. O NoPonto resolve isso: o usuário escolhe um destino no mapa, define um raio de alerta e o app passa a monitorar a localização em segundo plano. Ao entrar no raio configurado, dispara um alarme sonoro e vibratório, com opção de agendamento automático por dia da semana e horário.
 
+## Telas do aplicativo
+
+<table>
+  <tr>
+    <td align="center">
+      <img src="assets/screenshots/mapa-escuro.jpg" width="220" /><br />
+      Mapa Escuro
+    </td>
+    <td align="center">
+      <img src="assets/screenshots/configurar-alarme.jpg" width="220" /><br />
+      Configurar Alarme
+    </td>
+  </tr>
+  <tr>
+    <td align="center">
+      <img src="assets/screenshots/alarme-disparado.jpg" width="220" /><br />
+      Alarme Disparado
+    </td>
+    <td align="center">
+      <img src="assets/screenshots/painel-destinos.jpg" width="220" /><br />
+      Painel de Destinos
+    </td>
+  </tr>
+</table>
+
 ## Funcionalidades principais
 
 - **Monitoramento contínuo em segundo plano** via `expo-task-manager` e serviço de primeiro plano (foreground service) no Android — continua funcionando com o app minimizado ou a tela bloqueada.
