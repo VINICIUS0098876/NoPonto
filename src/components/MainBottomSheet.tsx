@@ -1,5 +1,5 @@
 import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useRef } from 'react';
-import { View, Text, FlatList, StyleSheet, Animated, PanResponder, Dimensions, Pressable, Linking, Alert } from 'react-native';
+import { View, Text, FlatList, StyleSheet, Animated, PanResponder, Dimensions, Pressable, Linking, Alert, Platform } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { Destination } from '../types';
 import { useThemeMode } from '../hooks/useThemeMode';
@@ -15,6 +15,10 @@ const TAP_THRESHOLD_PX = 6;
 const FLING_VELOCITY_THRESHOLD = 0.3;
 const ANIMATION_DURATION = 280;
 const FEEDBACK_EMAIL_URL = 'mailto:viniciusg.r2303@gmail.com?subject=Feedback%20NoPonto%20Beta';
+// Aproximação da safe area sem depender de react-native-safe-area-context (que exigiria
+// instalar um módulo nativo novo e gerar outro dev-client): folga fixa pro indicador de
+// home do iOS e pra barra de navegação por gestos do Android.
+const BOTTOM_INSET = Platform.OS === 'ios' ? 34 : 16;
 
 export interface MainBottomSheetHandle {
   expand: () => void;
@@ -150,6 +154,16 @@ const MainBottomSheet = forwardRef<MainBottomSheetHandle, MainBottomSheetProps>(
 
       {expanded && (
         <>
+          <View style={styles.betaBar}>
+            <View style={[styles.betaBadge, { borderColor: colors.border }]}>
+              <Text style={[styles.betaBadgeText, { color: colors.textSecondary }]}>v1.0 • Beta</Text>
+            </View>
+            <Pressable onPress={handleSendFeedback} style={styles.feedbackButton} hitSlop={8}>
+              <Feather name="message-circle" size={14} color={colors.textSecondary} />
+              <Text style={[styles.feedbackText, { color: colors.textSecondary }]}>Enviar feedback</Text>
+            </Pressable>
+          </View>
+
           <Pressable
             onPress={onAddPress}
             style={[styles.addButton, { backgroundColor: colors.background, borderColor: colors.border }]}
@@ -186,13 +200,6 @@ const MainBottomSheet = forwardRef<MainBottomSheetHandle, MainBottomSheetProps>(
               </Pressable>
             )}
           />
-
-          <View style={[styles.footer, { borderTopColor: colors.border }]}>
-            <Text style={[styles.footerBadge, { color: colors.textSecondary, borderColor: colors.border }]}>v1.0 • Beta</Text>
-            <Pressable onPress={handleSendFeedback} hitSlop={8}>
-              <Text style={[styles.feedbackText, { color: colors.textSecondary }]}>Enviar feedback</Text>
-            </Pressable>
-          </View>
         </>
       )}
     </Animated.View>
@@ -214,7 +221,7 @@ const styles = StyleSheet.create({
   },
   handleArea: { alignItems: 'center', paddingTop: spacing.sm, paddingBottom: spacing.xs },
   handleBar: { width: 40, height: 5, borderRadius: 5, marginBottom: spacing.xs },
-  compactRow: { paddingVertical: spacing.md, alignItems: 'center' },
+  compactRow: { paddingTop: spacing.md, paddingBottom: spacing.md + BOTTOM_INSET, alignItems: 'center' },
   compactText: { fontSize: 14, fontWeight: '600' },
   compactAddButton: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
@@ -229,13 +236,15 @@ const styles = StyleSheet.create({
   },
   addButtonText: { fontWeight: 'bold', marginLeft: spacing.sm, fontSize: 16 },
   list: { flex: 1 },
-  listContent: { paddingBottom: spacing.xl },
+  listContent: { paddingBottom: spacing.xl + BOTTOM_INSET },
   emptyState: { alignItems: 'center', justifyContent: 'center', marginTop: spacing.xxl, padding: spacing.xl },
   emptyStateText: { textAlign: 'center', marginTop: spacing.md, fontSize: 14 },
-  footer: {
-    flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: spacing.md,
-    paddingVertical: spacing.sm, borderTopWidth: StyleSheet.hairlineWidth,
+  betaBar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.sm },
+  betaBadge: { borderWidth: 1, borderRadius: 6, paddingVertical: 3, paddingHorizontal: spacing.sm },
+  betaBadgeText: { fontSize: 11, fontWeight: '600' },
+  feedbackButton: {
+    flexDirection: 'row', alignItems: 'center', gap: spacing.xs,
+    minHeight: 40, paddingHorizontal: spacing.sm, justifyContent: 'center',
   },
-  footerBadge: { fontSize: 11, fontWeight: '600', borderWidth: 1, borderRadius: radii.pill, paddingVertical: 2, paddingHorizontal: spacing.sm },
-  feedbackText: { fontSize: 12, fontWeight: '600', textDecorationLine: 'underline' },
+  feedbackText: { fontSize: 12, fontWeight: '600' },
 });
