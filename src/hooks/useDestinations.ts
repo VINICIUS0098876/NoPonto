@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, Linking } from 'react-native';
 import * as Location from 'expo-location';
 import * as Haptics from 'expo-haptics';
@@ -9,10 +9,16 @@ import * as AlarmService from '../services/AlarmService';
 import * as NotificationService from '../services/NotificationService';
 import { featureFlags } from '../config/featureFlags';
 import { sanitizeTitle, clampRadius, isValidCoordinate, sanitizePhone } from '../utils/validation';
+import { getDistanceInMeters } from '../utils/distance';
 import { logger } from '../utils/logger';
 
 const HIGH_ACCURACY_SWITCH_METERS = 3000;
 const SCHEDULE_CHECK_INTERVAL_MS = 30000;
+
+export interface NearestActiveDestination {
+  destination: Destination;
+  distanceMeters: number;
+}
 
 export interface SaveDestinationInput {
   title: string;
@@ -31,8 +37,9 @@ export interface SaveDestinationInput {
 export interface UseDestinationsResult {
   destinations: Destination[];
   activeAlarm: AlarmTarget | null;
+  nearestActiveDestination: NearestActiveDestination | null;
   loadDestinations: () => void;
-  saveDestination: (input: SaveDestinationInput, isPremium: boolean, onLimitReached: () => void) => boolean;
+  saveDestination: (input: SaveDestinationInput, isPremium: boolean, onLimitReached: () => void, editingId?: number) => boolean;
   deleteDestination: (id: number) => void;
   toggleActive: (id: number, currentStatus: number) => void;
   shareLocation: (dest: Destination) => void;
@@ -71,21 +78,28 @@ export function useDestinations(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const saveDestination = useCallback((input: SaveDestinationInput, isPremium: boolean, onLimitReached: () => void): boolean => {
+  const saveDestination = useCallback((input: SaveDestinationInput, isPremium: boolean, onLimitReached: () => void, editingId?: number): boolean => {
     try {
-      const totalPoints = StorageService.countDestinations();
-
-      if (!isPremium && totalPoints >= featureFlags.maxFreePoints) {
-        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-        onLimitReached();
-        return false;
+      if (!editingId) {
+        const totalPoints = StorageService.countDestinations();
+        if (!isPremium && totalPoints >= featureFlags.maxFreePoints) {
+          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+          onLimitReached();
+          return false;
+        }
       }
 
-      StorageService.insertDestination({
+      const sanitizedInput = {
         ...input,
         title: sanitizeTitle(input.title),
         radiusMeters: clampRadius(input.radiusMeters),
-      });
+      };
+
+      if (editingId) {
+        StorageService.updateDestination({ ...sanitizedInput, id: editingId });
+      } else {
+        StorageService.insertDestination(sanitizedInput);
+      }
 
       loadDestinations();
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -295,9 +309,23 @@ export function useDestinations(
     return () => clearInterval(interval);
   }, [destinations, loadDestinations]);
 
+  const nearestActiveDestination = useMemo<NearestActiveDestination | null>(() => {
+    if (!location) return null;
+    let nearest: NearestActiveDestination | null = null;
+    destinations.forEach((dest) => {
+      if (dest.is_active !== 1) return;
+      const distanceMeters = getDistanceInMeters(location.coords.latitude, location.coords.longitude, dest.latitude, dest.longitude);
+      if (!nearest || distanceMeters < nearest.distanceMeters) {
+        nearest = { destination: dest, distanceMeters };
+      }
+    });
+    return nearest;
+  }, [location, destinations]);
+
   return {
     destinations,
     activeAlarm,
+    nearestActiveDestination,
     loadDestinations,
     saveDestination,
     deleteDestination,

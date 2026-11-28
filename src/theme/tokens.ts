@@ -64,6 +64,15 @@ export const spacing = {
   xxl: 32,
 };
 
-export const tabularNums = { fontVariant: ['tabular-nums'] as const };
+export const tabularNums: { fontVariant: 'tabular-nums'[] } = { fontVariant: ['tabular-nums'] };
 
 export const minHitArea = 48;
+
+// Cores dos marcadores do mapa (mapHtml.ts) — únicas nos dois modos, já que
+// só o estilo dos tiles muda entre claro/escuro (ver rnSetDarkMode).
+export const mapMarkerColors = {
+  user: darkColors.primary,
+  selected: darkColors.warning,
+  active: darkColors.active,
+  inactive: '#94A3B8',
+};

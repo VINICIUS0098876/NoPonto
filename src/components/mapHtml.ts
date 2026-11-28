@@ -1,8 +1,25 @@
 import { LEAFLET_JS, LEAFLET_CSS } from './vendor/leafletAssets';
 import { isValidCoordinate } from '../utils/validation';
+import { mapMarkerColors } from '../theme/tokens';
 
 const FALLBACK_LATITUDE = -23.5225;
 const FALLBACK_LONGITUDE = -46.8354;
+
+function hexToRgbComponents(hex: string): string {
+  const normalized = hex.replace('#', '');
+  const r = parseInt(normalized.substring(0, 2), 16);
+  const g = parseInt(normalized.substring(2, 4), 16);
+  const b = parseInt(normalized.substring(4, 6), 16);
+  return `${r},${g},${b}`;
+}
+
+const USER_MARKER_COLOR = mapMarkerColors.user;
+const SELECTED_MARKER_COLOR = mapMarkerColors.selected;
+const SELECTED_STROKE_RGB = hexToRgbComponents(mapMarkerColors.selected);
+const ACTIVE_MARKER_COLOR = mapMarkerColors.active;
+const ACTIVE_STROKE_RGB = hexToRgbComponents(mapMarkerColors.active);
+const INACTIVE_MARKER_COLOR = mapMarkerColors.inactive;
+const INACTIVE_STROKE_RGB = hexToRgbComponents(mapMarkerColors.inactive);
 
 export interface BuildMapHtmlOptions {
   apiKey: string;
@@ -75,7 +92,7 @@ export function buildMapHtml({ apiKey, initialLatitude, initialLongitude, isNigh
   window.rnSetUserPosition = function (lat, lng) {
     var latlng = [lat, lng];
     if (!userMarker) {
-      userMarker = L.marker(latlng, { icon: makeDotIcon('#007BFF'), zIndexOffset: 1000 }).addTo(map);
+      userMarker = L.marker(latlng, { icon: makeDotIcon(${JSON.stringify(USER_MARKER_COLOR)}), zIndexOffset: 1000 }).addTo(map);
     } else {
       userMarker.setLatLng(latlng);
     }
@@ -86,8 +103,8 @@ export function buildMapHtml({ apiKey, initialLatitude, initialLongitude, isNigh
   window.rnSetSelected = function (lat, lng, radius) {
     var latlng = [lat, lng];
     if (!selectedMarker) {
-      selectedMarker = L.marker(latlng, { icon: makeDotIcon('#FFA500'), zIndexOffset: 900 }).addTo(map);
-      selectedCircle = L.circle(latlng, { radius: radius, color: 'rgba(255,165,0,0.7)', fillColor: '#FFA500', fillOpacity: 0.2, weight: 2 }).addTo(map);
+      selectedMarker = L.marker(latlng, { icon: makeDotIcon(${JSON.stringify(SELECTED_MARKER_COLOR)}), zIndexOffset: 900 }).addTo(map);
+      selectedCircle = L.circle(latlng, { radius: radius, color: 'rgba(${SELECTED_STROKE_RGB},0.7)', fillColor: ${JSON.stringify(SELECTED_MARKER_COLOR)}, fillOpacity: 0.2, weight: 2 }).addTo(map);
     } else {
       selectedMarker.setLatLng(latlng);
       selectedCircle.setLatLng(latlng);
@@ -101,9 +118,9 @@ export function buildMapHtml({ apiKey, initialLatitude, initialLongitude, isNigh
     var seenIds = {};
     destinations.forEach(function (dest) {
       seenIds[dest.id] = true;
-      var color = dest.isActive ? '#007BFF' : '#888888';
-      var strokeColor = dest.isActive ? 'rgba(0,123,255,0.6)' : 'rgba(136,136,136,0.6)';
-      var fillColor = dest.isActive ? '#007BFF' : '#888888';
+      var color = dest.isActive ? ${JSON.stringify(ACTIVE_MARKER_COLOR)} : ${JSON.stringify(INACTIVE_MARKER_COLOR)};
+      var strokeColor = dest.isActive ? 'rgba(${ACTIVE_STROKE_RGB},0.6)' : 'rgba(${INACTIVE_STROKE_RGB},0.6)';
+      var fillColor = color;
       var existing = destinationLayers[dest.id];
       if (!existing) {
         var marker = L.marker([dest.latitude, dest.longitude], { icon: makeDotIcon(color) }).addTo(map);

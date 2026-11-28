@@ -80,6 +80,30 @@ export function updateIsActive(id: number, isActive: 0 | 1) {
   db.runSync('UPDATE destinations SET is_active = ? WHERE id = ?', [isActive, id]);
 }
 
+export interface UpdateDestinationInput extends NewDestinationInput {
+  id: number;
+}
+
+export function updateDestination(input: UpdateDestinationInput) {
+  db.runSync(
+    'UPDATE destinations SET title = ?, latitude = ?, longitude = ?, radius_meters = ?, sound_enabled = ?, vibration_enabled = ?, contact_phone = ?, contact_message = ?, custom_audio_uri = ?, schedule_days = ?, schedule_time = ? WHERE id = ?',
+    [
+      input.title,
+      input.latitude,
+      input.longitude,
+      input.radiusMeters,
+      input.soundEnabled ? 1 : 0,
+      input.vibrationEnabled ? 1 : 0,
+      input.contactPhone,
+      input.contactMessage,
+      input.customAudioUri,
+      input.scheduleDaysCsv,
+      input.scheduleTime,
+      input.id,
+    ]
+  );
+}
+
 export function deleteDestination(id: number) {
   db.runSync('DELETE FROM destinations WHERE id = ?', [id]);
 }
