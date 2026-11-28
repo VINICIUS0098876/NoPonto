@@ -107,7 +107,7 @@ function AppContent() {
     if (nearestActiveDestinationId !== null && nearestActiveDestinationTitle) {
       updateForegroundNotificationText('Monitoramento de Viagem', `Acompanhando trajeto até ${nearestActiveDestinationTitle}`);
     } else {
-      updateForegroundNotificationText('BusAlerta', 'Pronto para monitorar seu destino');
+      updateForegroundNotificationText('NoPonto', 'Pronto para monitorar seu destino');
     }
   }, [nearestActiveDestinationId, nearestActiveDestinationTitle, updateForegroundNotificationText]);
 

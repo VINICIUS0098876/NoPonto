@@ -38,7 +38,7 @@ export function useGpsStatus(): UseGpsStatusResult {
   // Guarda o último título/texto aplicado na notificação de monitoramento, pra que a
   // troca de modo de precisão (que reinicia o rastreamento em segundo plano) não
   // sobrescreva um texto já customizado (ex.: "Monitoramento de Viagem") com o padrão.
-  const notificationTextRef = useRef({ title: 'BusAlerta', body: 'Pronto para monitorar seu destino' });
+  const notificationTextRef = useRef({ title: 'NoPonto', body: 'Pronto para monitorar seu destino' });
 
   const finishAppSetup = useCallback(async () => {
     try {
@@ -64,7 +64,7 @@ export function useGpsStatus(): UseGpsStatusResult {
         if (bgStatus !== 'granted') {
           Alert.alert(
             "Confiabilidade reduzida",
-            "Sem a permissão de localização \"o tempo todo\", o alarme pode não disparar com o app minimizado ou a tela bloqueada. Dá pra ativar depois em Ajustes > Apps > Alarme de Ponto > Permissões > Localização."
+            "Sem a permissão de localização \"o tempo todo\", o alarme pode não disparar com o app minimizado ou a tela bloqueada. Dá pra ativar depois em Ajustes > Apps > NoPonto > Permissões > Localização."
           );
         }
         await Audio.setAudioModeAsync({ staysActiveInBackground: true, playsInSilentModeIOS: true });

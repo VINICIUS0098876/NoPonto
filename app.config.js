@@ -1,6 +1,6 @@
 export default {
   "expo": {
-    "name": "Alarme Onibus",
+    "name": "NoPonto",
     "slug": "app-alarme-onibus",
     "scheme": "busalert",
     "version": "1.0.0",
