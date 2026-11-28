@@ -81,8 +81,8 @@ Decisões de confiabilidade e segurança:
 1. Clone o repositório:
 
    ```bash
-   git clone https://github.com/VINICIUS0098876/BusAlert.git
-   cd BusAlert
+   git clone https://github.com/VINICIUS0098876/NoPonto.git
+   cd NoPonto
    ```
 
 2. Instale as dependências:
