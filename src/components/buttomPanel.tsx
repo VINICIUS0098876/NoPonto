@@ -1,9 +1,11 @@
 import React from 'react';
-import { View, Text, TextInput, FlatList, TouchableOpacity, Switch, StyleSheet, Modal, KeyboardAvoidingView, Platform } from 'react-native'; 
+import { View, Text, TextInput, FlatList, TouchableOpacity, Switch, StyleSheet, Modal, KeyboardAvoidingView, Platform, Alert } from 'react-native'; 
 import Slider from '@react-native-community/slider';
 import { MaterialIcons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
+import DateTimePicker from '@react-native-community/datetimepicker'; // 📍 IMPORT DO RELÓGIO
 import DestinationCard from './DestinationCard';
+import { featureFlags } from '../config/featureFlags';
 
 interface Props {
   isNightTime: boolean;
@@ -25,19 +27,62 @@ interface Props {
   destinations: any[];
   handleToggleActive: (id: number, status: number) => void;
   handleDelete: (id: number) => void;
-  handleShare: (dest: any) => void; // 📍 NOVA PROP PARA RECEBER A FUNÇÃO
+  handleShare: (dest: any) => void; 
   isModalVisible: boolean;
   setIsModalVisible: (val: boolean) => void;
+  
+  customAudioUri: string | null;
+  handlePickCustomAudio: () => void;
+  
+  // 📍 AS "TOMADAS" NOVAS DO AGENDAMENTO
+  scheduleDays: number[];
+  setScheduleDays: React.Dispatch<React.SetStateAction<number[]>>;
+  scheduleTime: Date | null;
+  setScheduleTime: React.Dispatch<React.SetStateAction<Date | null>>;
+  showTimePicker: boolean;
+  setShowTimePicker: React.Dispatch<React.SetStateAction<boolean>>;
+  isPremium: boolean;
 }
 
-export default function BottomPanel({
+const WEEK_DAYS = [
+  { id: 0, label: 'D' }, { id: 1, label: 'S' }, { id: 2, label: 'T' }, 
+  { id: 3, label: 'Q' }, { id: 4, label: 'Q' }, { id: 5, label: 'S' }, { id: 6, label: 'S' }
+];
+
+function BottomPanel({
   isNightTime, isPanelExpanded, togglePanel, radius, setRadius, 
   soundEnabled, setSoundEnabled, vibrationEnabled, setVibrationEnabled, 
   title, setTitle, contactPhone, setContactPhone, contactMessage, setContactMessage, 
-  handleSave, destinations, handleToggleActive, handleDelete, handleShare, // 📍 RECEBENDO AQUI
-  isModalVisible, setIsModalVisible
+  handleSave, destinations, handleToggleActive, handleDelete, handleShare, 
+  isModalVisible, setIsModalVisible, customAudioUri, handlePickCustomAudio,
+  scheduleDays, setScheduleDays, scheduleTime, setScheduleTime, showTimePicker, setShowTimePicker, isPremium
 }: Props) {
   
+  // 📍 FUNÇÃO PARA CLICAR NAS BOLINHAS DE DIAS DA SEMANA
+  const toggleDay = (dayId: number) => {
+    if (featureFlags.schedulingRequiresPremium && !isPremium) {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+      Alert.alert("Recurso Premium 📅", "A automação de alarmes por dia e hora é exclusiva da versão PRO. Deseja conhecer?", [
+        { text: "Depois", style: "cancel" }, { text: "Ver Premium", onPress: () => Alert.alert("Em breve", "Pagamentos em desenvolvimento!") }
+      ]);
+      return;
+    }
+    
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    if (scheduleDays.includes(dayId)) {
+      setScheduleDays(scheduleDays.filter(d => d !== dayId));
+    } else {
+      setScheduleDays([...scheduleDays, dayId]);
+    }
+  };
+
+  const handleTimeChange = (event: any, selectedDate?: Date) => {
+    setShowTimePicker(Platform.OS === 'ios'); // iOS mantém aberto, Android fecha sozinho
+    if (selectedDate) {
+      setScheduleTime(selectedDate);
+    }
+  };
+
   return (
     <View style={[styles.panel, { backgroundColor: isNightTime ? '#1E1E1E' : '#F5F5F5' }]}>
       
@@ -105,7 +150,7 @@ export default function BottomPanel({
                 is_active={item.is_active}
                 onToggle={() => handleToggleActive(item.id, item.is_active)}
                 onDelete={() => handleDelete(item.id)}
-                onShare={() => handleShare(item)} // 📍 PASSANDO A FUNÇÃO PRO CARD
+                onShare={() => handleShare(item)} 
               />
             )}
           />
@@ -130,9 +175,64 @@ export default function BottomPanel({
               value={title} 
               onChangeText={setTitle} 
             />
-            
+
+            {/* 📍 SESSÃO DE AGENDAMENTO PREMIUM */}
+            <View style={styles.premiumSection}>
+              <View style={styles.premiumHeader}>
+                <MaterialIcons name="star" size={16} color="#FFD700" />
+                <Text style={[styles.premiumTitle, { color: isNightTime ? '#FFF' : '#333' }]}> Agendamento Inteligente</Text>
+              </View>
+              
+              <View style={styles.daysContainer}>
+                {WEEK_DAYS.map((day) => {
+                  const isSelected = scheduleDays.includes(day.id);
+                  return (
+                    <TouchableOpacity 
+                      key={day.id} 
+                      onPress={() => toggleDay(day.id)}
+                      style={[
+                        styles.dayCircle, 
+                        { backgroundColor: isSelected ? '#007BFF' : (isNightTime ? '#444' : '#E0E0E0') }
+                      ]}
+                    >
+                      <Text style={{ color: isSelected ? '#FFF' : (isNightTime ? '#AAA' : '#666'), fontWeight: 'bold' }}>
+                        {day.label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
+              <TouchableOpacity 
+                style={[styles.timeButton, { backgroundColor: isNightTime ? '#444' : '#E0E0E0' }]}
+                onPress={() => {
+                  if (featureFlags.schedulingRequiresPremium && !isPremium) {
+                    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+                    Alert.alert("Recurso Premium", "A automação é exclusiva da versão PRO.");
+                    return;
+                  }
+                  setShowTimePicker(true);
+                }}
+              >
+                <MaterialIcons name="access-time" size={20} color={isNightTime ? "#AAA" : "#666"} />
+                <Text style={[styles.timeButtonText, { color: isNightTime ? '#AAA' : '#666' }]}>
+                  {scheduleTime ? `Ligar automaticamente às ${scheduleTime.getHours().toString().padStart(2, '0')}:${scheduleTime.getMinutes().toString().padStart(2, '0')}` : "Definir Hora (Opcional)"}
+                </Text>
+              </TouchableOpacity>
+
+              {showTimePicker && (
+                <DateTimePicker
+                  value={scheduleTime || new Date()}
+                  mode="time"
+                  is24Hour={true}
+                  display="default"
+                  onChange={handleTimeChange}
+                />
+              )}
+            </View>
+
             <TextInput 
-              style={[styles.input, { backgroundColor: isNightTime ? '#1E1E1E' : '#F5F5F5', color: isNightTime ? '#FFF' : '#000', borderColor: isNightTime ? '#444' : '#DDD' }]} 
+              style={[styles.input, { backgroundColor: isNightTime ? '#1E1E1E' : '#F5F5F5', color: isNightTime ? '#FFF' : '#000', borderColor: isNightTime ? '#444' : '#DDD', marginTop: 10 }]} 
               placeholder="WhatsApp para avisar (Opcional)" 
               placeholderTextColor={isNightTime ? '#888' : '#AAA'}
               keyboardType="phone-pad"
@@ -150,6 +250,16 @@ export default function BottomPanel({
                />
             )}
 
+            <TouchableOpacity 
+              style={[styles.audioButton, { backgroundColor: customAudioUri ? (isNightTime ? '#1A4D2E' : '#E8F5E9') : (isNightTime ? '#333' : '#F0F0F0') }]} 
+              onPress={handlePickCustomAudio}
+            >
+              <MaterialIcons name={customAudioUri ? "library-music" : "music-note"} size={20} color={customAudioUri ? "#4CAF50" : (isNightTime ? "#4da6ff" : "#007BFF")} />
+              <Text style={[styles.audioButtonText, { color: customAudioUri ? "#4CAF50" : (isNightTime ? "#4da6ff" : "#007BFF") }]}>
+                {customAudioUri ? "Áudio Selecionado!" : "Escolher Toque (PRO 🎵)"}
+              </Text>
+            </TouchableOpacity>
+
             <TouchableOpacity style={styles.saveModalButton} onPress={handleSave}>
               <Text style={styles.saveModalButtonText}>SALVAR PONTO</Text>
             </TouchableOpacity>
@@ -160,6 +270,8 @@ export default function BottomPanel({
     </View>
   );
 }
+
+export default React.memo(BottomPanel);
 
 const styles = StyleSheet.create({
   panel: { flex: 1, paddingHorizontal: 20, paddingBottom: 20, borderTopLeftRadius: 20, borderTopRightRadius: 20, marginTop: -20, elevation: 10 },
@@ -179,7 +291,20 @@ const styles = StyleSheet.create({
   modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 15 },
   modalTitle: { fontSize: 18, fontWeight: 'bold' },
   input: { padding: 12, borderRadius: 8, borderWidth: 1, marginBottom: 10, fontSize: 15 },
-  saveModalButton: { backgroundColor: '#007BFF', padding: 15, borderRadius: 8, alignItems: 'center', marginTop: 10 },
+  
+  // 📍 ESTILOS NOVOS DO AGENDAMENTO
+  premiumSection: { backgroundColor: 'rgba(255, 215, 0, 0.05)', padding: 10, borderRadius: 8, borderWidth: 1, borderColor: 'rgba(255, 215, 0, 0.3)', marginBottom: 10 },
+  premiumHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 10 },
+  premiumTitle: { fontSize: 14, fontWeight: 'bold' },
+  daysContainer: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 10 },
+  dayCircle: { width: 35, height: 35, borderRadius: 20, justifyContent: 'center', alignItems: 'center' },
+  timeButton: { flexDirection: 'row', alignItems: 'center', padding: 10, borderRadius: 8, justifyContent: 'center' },
+  timeButtonText: { marginLeft: 8, fontWeight: 'bold' },
+
+  audioButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', padding: 12, borderRadius: 8, marginBottom: 10 },
+  audioButtonText: { fontWeight: 'bold', marginLeft: 8, fontSize: 14 },
+  
+  saveModalButton: { backgroundColor: '#007BFF', padding: 15, borderRadius: 8, alignItems: 'center', marginTop: 5 },
   saveModalButtonText: { color: '#FFF', fontWeight: 'bold', fontSize: 16 },
   emptyStateContainer: { alignItems: 'center', justifyContent: 'center', marginTop: 30, padding: 20 },
   emptyStateText: { textAlign: 'center', marginTop: 10, fontSize: 14 }
