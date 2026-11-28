@@ -1,10 +1,11 @@
 import React from 'react';
-import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
-import { MaterialIcons } from '@expo/vector-icons';
+import { View, Text, Pressable, StyleSheet } from 'react-native';
+import { Feather } from '@expo/vector-icons';
+import { useThemeMode } from '../hooks/useThemeMode';
+import { radii, spacing, minHitArea } from '../theme/tokens';
 
 interface Props {
-  isNightTime: boolean;
-  icon: keyof typeof MaterialIcons.glyphMap;
+  icon: keyof typeof Feather.glyphMap;
   title: string;
   message: string;
   settingsButtonLabel: string;
@@ -13,7 +14,6 @@ interface Props {
 }
 
 export default function LocationBlockedScreen({
-  isNightTime,
   icon,
   title,
   message,
@@ -21,31 +21,33 @@ export default function LocationBlockedScreen({
   onOpenSettings,
   onRetry,
 }: Props) {
+  const { colors } = useThemeMode();
+
   return (
-    <View style={[styles.container, { backgroundColor: isNightTime ? '#121212' : '#FFF' }]}>
-      <MaterialIcons name={icon} size={56} color="#FF3B30" />
-      <Text style={[styles.title, { color: isNightTime ? '#FFF' : '#1A1A1A' }]}>{title}</Text>
-      <Text style={[styles.message, { color: isNightTime ? '#AAA' : '#555' }]}>{message}</Text>
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
+      <Feather name={icon} size={56} color={colors.warning} />
+      <Text style={[styles.title, { color: colors.textPrimary }]}>{title}</Text>
+      <Text style={[styles.message, { color: colors.textSecondary }]}>{message}</Text>
 
-      <TouchableOpacity style={styles.primaryButton} onPress={onOpenSettings}>
+      <Pressable style={[styles.primaryButton, { backgroundColor: colors.primary }]} onPress={onOpenSettings}>
         <Text style={styles.primaryButtonText}>{settingsButtonLabel}</Text>
-      </TouchableOpacity>
+      </Pressable>
 
-      <TouchableOpacity style={styles.secondaryButton} onPress={onRetry}>
-        <Text style={[styles.secondaryButtonText, { color: isNightTime ? '#4da6ff' : '#007BFF' }]}>
+      <Pressable style={styles.secondaryButton} onPress={onRetry}>
+        <Text style={[styles.secondaryButtonText, { color: colors.primary }]}>
           Já resolvi, tentar de novo
         </Text>
-      </TouchableOpacity>
+      </Pressable>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24 },
-  title: { fontSize: 20, fontWeight: 'bold', textAlign: 'center', marginTop: 16, marginBottom: 12 },
-  message: { fontSize: 14, textAlign: 'center', lineHeight: 20, marginBottom: 32 },
-  primaryButton: { backgroundColor: '#007BFF', paddingVertical: 14, paddingHorizontal: 32, borderRadius: 10, width: '100%', alignItems: 'center' },
-  primaryButtonText: { color: '#FFF', fontWeight: 'bold', fontSize: 16 },
-  secondaryButton: { marginTop: 16, padding: 10 },
+  container: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: spacing.xl },
+  title: { fontSize: 20, fontWeight: 'bold', textAlign: 'center', marginTop: spacing.lg, marginBottom: spacing.md },
+  message: { fontSize: 14, textAlign: 'center', lineHeight: 20, marginBottom: spacing.xxl },
+  primaryButton: { paddingVertical: 14, paddingHorizontal: spacing.xxl, borderRadius: radii.input, width: '100%', alignItems: 'center', minHeight: minHitArea, justifyContent: 'center' },
+  primaryButtonText: { color: '#FFFFFF', fontWeight: 'bold', fontSize: 16 },
+  secondaryButton: { marginTop: spacing.lg, padding: spacing.sm, minHeight: minHitArea, justifyContent: 'center' },
   secondaryButtonText: { fontWeight: 'bold', fontSize: 14 },
 });

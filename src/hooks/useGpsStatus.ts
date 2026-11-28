@@ -65,7 +65,6 @@ export function useGpsStatus(onEntitlementsChecked: (isPremium: boolean) => void
         }
         await Audio.setAudioModeAsync({ staysActiveInBackground: true, playsInSilentModeIOS: true });
 
-        // 📍 1. INICIALIZANDO O REVENUECAT
         if (Platform.OS === 'android') {
           Purchases.configure({ apiKey: "goog_epxVEXerrGtRWbKVJSUtrxIvZIe" });
         }

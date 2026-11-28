@@ -1,69 +1,72 @@
 import React from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Platform } from 'react-native';
-import { MaterialIcons } from '@expo/vector-icons';
+import { View, Text, Pressable, StyleSheet, Platform } from 'react-native';
+import { Feather } from '@expo/vector-icons';
+import { useThemeMode } from '../hooks/useThemeMode';
+import { radii, spacing, minHitArea } from '../theme/tokens';
 
 interface Props {
-  isNightTime: boolean;
   onContinue: () => void;
 }
 
 const REASONS = [
   {
-    icon: 'my-location' as const,
+    icon: 'navigation' as const,
     title: 'Localização em primeiro plano',
     body: 'Pra calcular a distância até o seu ponto enquanto o app está aberto.',
   },
   {
-    icon: 'location-history' as const,
+    icon: 'map-pin' as const,
     title: 'Localização em segundo plano',
     body: 'Pra continuar monitorando e tocar o alarme mesmo com a tela bloqueada ou o celular no bolso.',
   },
   {
-    icon: 'notifications-active' as const,
+    icon: 'bell' as const,
     title: 'Notificações',
     body: 'Pra garantir que o alarme toque com som e vibração mesmo se o app estiver em segundo plano.',
   },
 ];
 
-export default function PermissionPrimer({ isNightTime, onContinue }: Props) {
+export default function PermissionPrimer({ onContinue }: Props) {
+  const { colors } = useThemeMode();
+
   return (
-    <View style={[styles.container, { backgroundColor: isNightTime ? '#121212' : '#FFF' }]}>
-      <MaterialIcons name="notifications-active" size={48} color={isNightTime ? '#4da6ff' : '#007BFF'} />
-      <Text style={[styles.title, { color: isNightTime ? '#FFF' : '#1A1A1A' }]}>
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
+      <Feather name="bell" size={48} color={colors.primary} />
+      <Text style={[styles.title, { color: colors.textPrimary }]}>
         Pra funcionar direito, o app precisa de algumas permissões
       </Text>
 
       {REASONS.map((reason) => (
         <View key={reason.title} style={styles.reasonRow}>
-          <MaterialIcons name={reason.icon} size={24} color={isNightTime ? '#4da6ff' : '#007BFF'} />
+          <Feather name={reason.icon} size={24} color={colors.primary} />
           <View style={styles.reasonTextContainer}>
-            <Text style={[styles.reasonTitle, { color: isNightTime ? '#FFF' : '#1A1A1A' }]}>{reason.title}</Text>
-            <Text style={[styles.reasonBody, { color: isNightTime ? '#AAA' : '#555' }]}>{reason.body}</Text>
+            <Text style={[styles.reasonTitle, { color: colors.textPrimary }]}>{reason.title}</Text>
+            <Text style={[styles.reasonBody, { color: colors.textSecondary }]}>{reason.body}</Text>
           </View>
         </View>
       ))}
 
-      <Text style={[styles.footnote, { color: isNightTime ? '#777' : '#888' }]}>
+      <Text style={[styles.footnote, { color: colors.textSecondary }]}>
         {Platform.OS === 'android'
           ? 'Na próxima tela, escolha "Permitir o tempo todo" na localização pra garantir que o alarme funcione com o celular no bolso.'
           : 'Na próxima tela, escolha "Permitir sempre" na localização pra garantir que o alarme funcione em segundo plano.'}
       </Text>
 
-      <TouchableOpacity style={styles.continueButton} onPress={onContinue}>
+      <Pressable style={[styles.continueButton, { backgroundColor: colors.primary }]} onPress={onContinue}>
         <Text style={styles.continueButtonText}>Entendi, continuar</Text>
-      </TouchableOpacity>
+      </Pressable>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24 },
-  title: { fontSize: 18, fontWeight: 'bold', textAlign: 'center', marginTop: 16, marginBottom: 24 },
-  reasonRow: { flexDirection: 'row', alignItems: 'flex-start', width: '100%', marginBottom: 18 },
-  reasonTextContainer: { flex: 1, marginLeft: 12 },
+  container: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: spacing.xl },
+  title: { fontSize: 18, fontWeight: 'bold', textAlign: 'center', marginTop: spacing.lg, marginBottom: spacing.xl },
+  reasonRow: { flexDirection: 'row', alignItems: 'flex-start', width: '100%', marginBottom: spacing.lg },
+  reasonTextContainer: { flex: 1, marginLeft: spacing.md },
   reasonTitle: { fontSize: 15, fontWeight: 'bold' },
   reasonBody: { fontSize: 13, marginTop: 2, lineHeight: 18 },
-  footnote: { fontSize: 12, textAlign: 'center', marginTop: 8, marginBottom: 24, fontStyle: 'italic' },
-  continueButton: { backgroundColor: '#007BFF', paddingVertical: 14, paddingHorizontal: 32, borderRadius: 10, width: '100%', alignItems: 'center' },
-  continueButtonText: { color: '#FFF', fontWeight: 'bold', fontSize: 16 },
+  footnote: { fontSize: 12, textAlign: 'center', marginTop: spacing.sm, marginBottom: spacing.xl, fontStyle: 'italic' },
+  continueButton: { paddingVertical: 14, paddingHorizontal: spacing.xxl, borderRadius: radii.input, width: '100%', alignItems: 'center', minHeight: minHitArea, justifyContent: 'center' },
+  continueButtonText: { color: '#FFFFFF', fontWeight: 'bold', fontSize: 16 },
 });

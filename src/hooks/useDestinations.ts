@@ -209,7 +209,7 @@ export function useDestinations(
 
           if (sharedLat !== 0 && isValidCoordinate(sharedLat, sharedLng)) {
             Alert.alert(
-              "Novo Ponto Recebido! 📍",
+              "Novo Ponto Recebido!",
               `Deseja salvar o alarme para "${sharedTitle}"?`,
               [
                 { text: "Cancelar", style: "cancel" },
@@ -291,7 +291,7 @@ export function useDestinations(
 
               Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
               Alert.alert(
-                "Automação Premium 🤖",
+                "Automação Premium",
                 `O seu alarme para "${dest.title}" foi ativado automaticamente!`
               );
             } catch (err) {

@@ -1,6 +1,6 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
 import { StatusBar } from 'expo-status-bar';
-import { StyleSheet, Text, View, ActivityIndicator, Alert, TouchableOpacity } from 'react-native';
+import { StyleSheet, Text, View, ActivityIndicator, Alert } from 'react-native';
 import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
 import Purchases from 'react-native-purchases';
@@ -16,6 +16,7 @@ import IconButton from './src/components/IconButton';
 import PermissionPrimer from './src/components/PermissionPrimer';
 import AlarmScreen from './src/components/AlarmScreen';
 import LocationBlockedScreen from './src/components/LocationBlockedScreen';
+import SatelliteSearchScreen from './src/components/SatelliteSearchScreen';
 import { Destination } from './src/types';
 import * as StorageService from './src/services/StorageService';
 import { LOCATION_TASK_NAME } from './src/services/GeolocationService';
@@ -97,7 +98,6 @@ export default function App() {
     }
   };
 
-  // 📍 FUNÇÃO DE CHECKOUT (ABRE O PAGAMENTO DO REVENUECAT)
   const handleBuyPremium = useCallback(async () => {
     try {
       const offerings = await Purchases.getOfferings();
@@ -108,7 +108,7 @@ export default function App() {
         if (typeof customerInfo.entitlements.active['Premium'] !== "undefined") {
           setIsPremium(true);
           Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-          Alert.alert("Parabéns! 🎉", "Você agora é PRO. Aproveite os áudios e agendamentos ilimitados!");
+          Alert.alert("Parabéns!", "Você agora é PRO. Aproveite os áudios e agendamentos ilimitados!");
         }
       } else {
         Alert.alert("Aviso", "Nenhum pacote de assinatura disponível no momento.");
@@ -150,7 +150,7 @@ export default function App() {
       isPremium,
       () => {
         Alert.alert(
-          "Limite atingido! 🚀",
+          "Limite atingido!",
           `Na versão gratuita você pode salvar até ${featureFlags.maxFreePoints} pontos. \n\nQue tal se tornar Premium para salvar destinos ilimitados e apoiar a ideia da Rebeca?`,
           [
             { text: "Depois", style: "cancel" },
@@ -169,7 +169,6 @@ export default function App() {
   if (activeAlarm) {
     return (
       <AlarmScreen
-        isNightTime={isNightTime}
         target={activeAlarm}
         onStop={stopAlarm}
         onNotifyWhatsApp={notifyFromAlarm}
@@ -178,14 +177,13 @@ export default function App() {
   }
 
   if (showPermissionPrimer) {
-    return <PermissionPrimer isNightTime={isNightTime} onContinue={finishAppSetup} />;
+    return <PermissionPrimer onContinue={finishAppSetup} />;
   }
 
   if (isAppReady && !gpsServicesEnabled) {
     return (
       <LocationBlockedScreen
-        isNightTime={isNightTime}
-        icon="location-off"
+        icon="map-pin"
         title="GPS Desligado"
         message="O alarme precisa do GPS ligado pra saber quando você chega no seu destino. Ative a localização do aparelho pra continuar."
         settingsButtonLabel="Abrir Configurações de Localização"
@@ -198,8 +196,7 @@ export default function App() {
   if (isAppReady && foregroundPermissionDenied) {
     return (
       <LocationBlockedScreen
-        isNightTime={isNightTime}
-        icon="my-location"
+        icon="navigation"
         title="Permissão de Localização Necessária"
         message="Sem acesso à localização, o app não consegue monitorar a distância até o seu ponto. Permita o acesso à localização nas configurações do app."
         settingsButtonLabel="Abrir Configurações do App"
@@ -241,23 +238,11 @@ export default function App() {
             }}
           />
         ) : (
-          <View style={[styles.loadingMap, { backgroundColor: colors.surfaceElevated }]}>
-            <ActivityIndicator size="large" color={colors.primary} />
-            <Text style={{ marginTop: 10, color: colors.textSecondary, fontWeight: 'bold' }}>Buscando satélites...</Text>
-            {satelliteTimeoutReached && (
-              <Text style={{ marginTop: 8, color: colors.textSecondary, fontSize: 12, textAlign: 'center', paddingHorizontal: 30 }}>
-                Isso está demorando mais que o normal. Tente se mover para um local mais aberto.
-              </Text>
-            )}
-            {satelliteTimeoutReached && (
-              <TouchableOpacity onPress={retrySatelliteFix} style={[styles.inlineButton, { backgroundColor: colors.primary, marginTop: 16 }]}>
-                <Text style={styles.inlineButtonText}>Tentar Novamente</Text>
-              </TouchableOpacity>
-            )}
-            <TouchableOpacity onPress={skipSatelliteWait} style={[styles.inlineButton, { backgroundColor: colors.danger, marginTop: 12 }]}>
-              <Text style={styles.inlineButtonText}>Pular e Abrir Mapa</Text>
-            </TouchableOpacity>
-          </View>
+          <SatelliteSearchScreen
+            timeoutReached={satelliteTimeoutReached}
+            onRetry={retrySatelliteFix}
+            onSkip={skipSatelliteWait}
+          />
         )}
       </View>
 
@@ -323,10 +308,7 @@ export default function App() {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   mapFill: { ...StyleSheet.absoluteFillObject },
-  loadingMap: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   topBar: { position: 'absolute', top: 50, left: spacing.lg, right: spacing.lg, flexDirection: 'row', alignItems: 'center' },
   pillWrapper: { flex: 1, marginRight: spacing.sm, alignItems: 'flex-start' },
   centerButton: { position: 'absolute', top: 110, right: spacing.lg },
-  inlineButton: { paddingHorizontal: 20, paddingVertical: 10, borderRadius: 8 },
-  inlineButtonText: { color: '#FFF', fontWeight: 'bold' },
 });
