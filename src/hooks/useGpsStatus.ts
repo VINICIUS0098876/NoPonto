@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from 'react';
 import { Alert, AppState, Linking, Platform } from 'react-native';
 import * as Location from 'expo-location';
 import { Audio } from 'expo-av';
-import Purchases from 'react-native-purchases';
 import * as GeolocationService from '../services/GeolocationService';
 import * as NotificationService from '../services/NotificationService';
 import { logger } from '../utils/logger';
@@ -27,7 +26,7 @@ export interface UseGpsStatusResult {
   openAppSettings: () => void;
 }
 
-export function useGpsStatus(onEntitlementsChecked: (isPremium: boolean) => void): UseGpsStatusResult {
+export function useGpsStatus(): UseGpsStatusResult {
   const [isAppReady, setIsAppReady] = useState(false);
   const [showPermissionPrimer, setShowPermissionPrimer] = useState(false);
   const [gpsServicesEnabled, setGpsServicesEnabled] = useState(true);
@@ -65,18 +64,6 @@ export function useGpsStatus(onEntitlementsChecked: (isPremium: boolean) => void
         }
         await Audio.setAudioModeAsync({ staysActiveInBackground: true, playsInSilentModeIOS: true });
 
-        if (Platform.OS === 'android') {
-          Purchases.configure({ apiKey: "goog_epxVEXerrGtRWbKVJSUtrxIvZIe" });
-        }
-
-        try {
-          // Pergunta para o RevenueCat se a pessoa já assinou o Premium no passado
-          const customerInfo = await Purchases.getCustomerInfo();
-          onEntitlementsChecked(typeof customerInfo.entitlements.active['Premium'] !== "undefined");
-        } catch (e) {
-          logger.log("Erro ao checar status de compra do RevenueCat:", e);
-        }
-
         try {
           let fastLocation = await GeolocationService.getLastKnownPosition();
           if (fastLocation) {
@@ -89,7 +76,7 @@ export function useGpsStatus(onEntitlementsChecked: (isPremium: boolean) => void
       setShowPermissionPrimer(false);
       setIsAppReady(true);
     }
-  }, [onEntitlementsChecked]);
+  }, []);
 
   const retryGpsCheck = useCallback(() => {
     setIsAppReady(false);

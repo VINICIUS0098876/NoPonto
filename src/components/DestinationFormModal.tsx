@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, TextInput, Modal, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Switch, Alert } from 'react-native';
+import { View, Text, TextInput, Modal, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Switch } from 'react-native';
 import Slider from '@react-native-community/slider';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { Feather, Ionicons } from '@expo/vector-icons';
@@ -7,7 +7,6 @@ import * as Haptics from 'expo-haptics';
 import { Destination } from '../types';
 import { useThemeMode } from '../hooks/useThemeMode';
 import { radii, spacing } from '../theme/tokens';
-import { featureFlags } from '../config/featureFlags';
 import IconButton from './IconButton';
 
 const RADIUS_CHIPS = [300, 500, 800, 1000];
@@ -37,10 +36,8 @@ interface DestinationFormModalProps {
   mode: 'create' | 'edit';
   initialCoords: { latitude: number; longitude: number } | null;
   initialValues: Destination | null;
-  isPremium: boolean;
   customAudioUri: string | null;
   onPickCustomAudio: () => void;
-  onBuyPremium: () => void;
   onDismiss: () => void;
   onSave: (values: DestinationFormValues, editingId?: number) => void;
 }
@@ -57,8 +54,8 @@ function formatDateToTimeString(date: Date): string {
 }
 
 export default function DestinationFormModal({
-  visible, mode, initialCoords, initialValues, isPremium, customAudioUri,
-  onPickCustomAudio, onBuyPremium, onDismiss, onSave,
+  visible, mode, initialCoords, initialValues, customAudioUri,
+  onPickCustomAudio, onDismiss, onSave,
 }: DestinationFormModalProps) {
   const { colors } = useThemeMode();
 
@@ -103,42 +100,13 @@ export default function DestinationFormModal({
   }, [visible, mode, initialValues]);
 
   const toggleDay = (dayId: number) => {
-    if (featureFlags.schedulingRequiresPremium && !isPremium) {
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-      Alert.alert("Recurso Premium", "A automação de alarmes por dia e hora é exclusiva da versão PRO. Deseja conhecer?", [
-        { text: "Depois", style: "cancel" },
-        { text: "Ver Premium", onPress: onBuyPremium },
-      ]);
-      return;
-    }
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     setScheduleDays((prev) => (prev.includes(dayId) ? prev.filter((d) => d !== dayId) : [...prev, dayId]));
-  };
-
-  const handleTimeButtonPress = () => {
-    if (featureFlags.schedulingRequiresPremium && !isPremium) {
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-      Alert.alert("Recurso Premium", "A automação é exclusiva da versão PRO.");
-      return;
-    }
-    setShowTimePicker(true);
   };
 
   const handleTimeChange = (_event: unknown, selectedDate?: Date) => {
     setShowTimePicker(Platform.OS === 'ios');
     if (selectedDate) setScheduleTime(selectedDate);
-  };
-
-  const handleAudioButtonPress = () => {
-    if (featureFlags.customAudioRequiresPremium && !isPremium) {
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-      Alert.alert("Recurso Premium", "A escolha de áudios personalizados é exclusiva da versão PRO. Deseja conhecer?", [
-        { text: "Depois", style: "cancel" },
-        { text: "Ver Premium", onPress: onBuyPremium },
-      ]);
-      return;
-    }
-    onPickCustomAudio();
   };
 
   const coords = mode === 'edit' && initialValues
@@ -247,10 +215,10 @@ export default function DestinationFormModal({
             </View>
           </View>
 
-          <View style={[styles.premiumSection, { backgroundColor: colors.background, borderColor: colors.border }]}>
-            <View style={styles.premiumHeader}>
+          <View style={[styles.scheduleSection, { backgroundColor: colors.background, borderColor: colors.border }]}>
+            <View style={styles.scheduleHeader}>
               <Feather name="bell" size={16} color={colors.warning} />
-              <Text style={[styles.premiumTitle, { color: colors.textPrimary }]}>Agendamento Inteligente</Text>
+              <Text style={[styles.scheduleTitle, { color: colors.textPrimary }]}>Agendamento Inteligente</Text>
             </View>
             <View style={styles.daysContainer}>
               {WEEK_DAYS.map((day) => {
@@ -266,7 +234,7 @@ export default function DestinationFormModal({
                 );
               })}
             </View>
-            <Pressable onPress={handleTimeButtonPress} style={[styles.timeButton, { backgroundColor: colors.surfaceElevated }]}>
+            <Pressable onPress={() => setShowTimePicker(true)} style={[styles.timeButton, { backgroundColor: colors.surfaceElevated }]}>
               <Feather name="clock" size={18} color={colors.textSecondary} />
               <Text style={[styles.timeButtonText, { color: colors.textSecondary }]}>
                 {scheduleTime ? `Ligar automaticamente às ${formatDateToTimeString(scheduleTime)}` : 'Definir hora (opcional)'}
@@ -303,12 +271,12 @@ export default function DestinationFormModal({
           )}
 
           <Pressable
-            onPress={handleAudioButtonPress}
+            onPress={onPickCustomAudio}
             style={[styles.audioButton, { backgroundColor: customAudioUri ? colors.active + '22' : colors.background, borderColor: colors.border }]}
           >
             <Feather name="headphones" size={18} color={customAudioUri ? colors.active : colors.textSecondary} />
             <Text style={{ color: customAudioUri ? colors.active : colors.textSecondary, fontWeight: '600', marginLeft: spacing.sm }}>
-              {customAudioUri ? 'Áudio personalizado selecionado' : 'Escolher toque personalizado (PRO)'}
+              {customAudioUri ? 'Áudio personalizado selecionado' : 'Escolher toque personalizado'}
             </Text>
           </Pressable>
 
@@ -340,9 +308,9 @@ const styles = StyleSheet.create({
   switchesRow: { flexDirection: 'row', gap: spacing.xl, marginBottom: spacing.md },
   switchItem: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   switchLabel: { fontSize: 13, fontWeight: '600' },
-  premiumSection: { padding: spacing.md, borderRadius: radii.input, borderWidth: 1, marginBottom: spacing.md },
-  premiumHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.md },
-  premiumTitle: { fontSize: 14, fontWeight: 'bold' },
+  scheduleSection: { padding: spacing.md, borderRadius: radii.input, borderWidth: 1, marginBottom: spacing.md },
+  scheduleHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.md },
+  scheduleTitle: { fontSize: 14, fontWeight: 'bold' },
   daysContainer: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: spacing.md },
   dayCircle: { width: 35, height: 35, borderRadius: 20, justifyContent: 'center', alignItems: 'center' },
   timeButton: { flexDirection: 'row', alignItems: 'center', padding: spacing.sm, borderRadius: radii.input, justifyContent: 'center', gap: spacing.sm, minHeight: 48 },

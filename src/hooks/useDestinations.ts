@@ -7,7 +7,6 @@ import type { AlarmTarget } from '../components/AlarmScreen';
 import * as StorageService from '../services/StorageService';
 import * as AlarmService from '../services/AlarmService';
 import * as NotificationService from '../services/NotificationService';
-import { featureFlags } from '../config/featureFlags';
 import { sanitizeTitle, clampRadius, isValidCoordinate, sanitizePhone } from '../utils/validation';
 import { getDistanceInMeters } from '../utils/distance';
 import { logger } from '../utils/logger';
@@ -39,7 +38,7 @@ export interface UseDestinationsResult {
   activeAlarm: AlarmTarget | null;
   nearestActiveDestination: NearestActiveDestination | null;
   loadDestinations: () => void;
-  saveDestination: (input: SaveDestinationInput, isPremium: boolean, onLimitReached: () => void, editingId?: number) => boolean;
+  saveDestination: (input: SaveDestinationInput, editingId?: number) => boolean;
   deleteDestination: (id: number) => void;
   toggleActive: (id: number, currentStatus: number) => void;
   shareLocation: (dest: Destination) => void;
@@ -78,17 +77,8 @@ export function useDestinations(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const saveDestination = useCallback((input: SaveDestinationInput, isPremium: boolean, onLimitReached: () => void, editingId?: number): boolean => {
+  const saveDestination = useCallback((input: SaveDestinationInput, editingId?: number): boolean => {
     try {
-      if (!editingId) {
-        const totalPoints = StorageService.countDestinations();
-        if (!isPremium && totalPoints >= featureFlags.maxFreePoints) {
-          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-          onLimitReached();
-          return false;
-        }
-      }
-
       const sanitizedInput = {
         ...input,
         title: sanitizeTitle(input.title),
@@ -291,7 +281,7 @@ export function useDestinations(
 
               Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
               Alert.alert(
-                "Automação Premium",
+                "Alarme Automático",
                 `O seu alarme para "${dest.title}" foi ativado automaticamente!`
               );
             } catch (err) {

@@ -25,15 +25,21 @@ export function initDatabase() {
   try { db.execSync('ALTER TABLE destinations ADD COLUMN custom_audio_uri TEXT;'); } catch (e) { }
   try { db.execSync('ALTER TABLE destinations ADD COLUMN schedule_days TEXT;'); } catch (e) { }
   try { db.execSync('ALTER TABLE destinations ADD COLUMN schedule_time TEXT;'); } catch (e) { }
+
+  db.execSync('CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT);');
 }
 
 export function getAllDestinations(): Destination[] {
   return db.getAllSync('SELECT * FROM destinations ORDER BY id DESC') as Destination[];
 }
 
-export function countDestinations(): number {
-  const result = db.getFirstSync('SELECT COUNT(*) as total FROM destinations') as { total: number } | null;
-  return result ? result.total : 0;
+export function getSetting(key: string): string | null {
+  const result = db.getFirstSync('SELECT value FROM app_settings WHERE key = ?', [key]) as { value: string } | null;
+  return result ? result.value : null;
+}
+
+export function setSetting(key: string, value: string): void {
+  db.runSync('INSERT OR REPLACE INTO app_settings (key, value) VALUES (?, ?)', [key, value]);
 }
 
 export interface NewDestinationInput {

@@ -3,7 +3,6 @@ import { StatusBar } from 'expo-status-bar';
 import { StyleSheet, Text, View, ActivityIndicator, Alert } from 'react-native';
 import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
-import Purchases from 'react-native-purchases';
 import * as Haptics from 'expo-haptics';
 import * as DocumentPicker from 'expo-document-picker';
 
@@ -21,9 +20,8 @@ import { Destination } from './src/types';
 import * as StorageService from './src/services/StorageService';
 import { LOCATION_TASK_NAME } from './src/services/GeolocationService';
 import * as AlarmService from './src/services/AlarmService';
-import { featureFlags } from './src/config/featureFlags';
 import { logger } from './src/utils/logger';
-import { useThemeMode } from './src/hooks/useThemeMode';
+import { ThemeModeProvider, useThemeMode } from './src/hooks/useThemeMode';
 import { useGpsStatus } from './src/hooks/useGpsStatus';
 import { useDestinations } from './src/hooks/useDestinations';
 import { spacing } from './src/theme/tokens';
@@ -57,15 +55,22 @@ TaskManager.defineTask(LOCATION_TASK_NAME, async ({ data, error }) => {
 });
 
 export default function App() {
-  const { isNightTime, colors } = useThemeMode();
-  const [isPremium, setIsPremium] = useState(false);
+  return (
+    <ThemeModeProvider>
+      <AppContent />
+    </ThemeModeProvider>
+  );
+}
+
+function AppContent() {
+  const { isNightTime, mode, colors, toggleMode } = useThemeMode();
 
   const {
     location, isHighAccuracy, setIsHighAccuracy, gpsServicesEnabled, foregroundPermissionDenied,
     satelliteTimeoutReached, showPermissionPrimer, isAppReady,
     finishAppSetup, retryGpsCheck, skipSatelliteWait, retrySatelliteFix,
     openLocationSettings, openAppSettings,
-  } = useGpsStatus(setIsPremium);
+  } = useGpsStatus();
 
   const {
     destinations, activeAlarm, saveDestination, deleteDestination, toggleActive,
@@ -98,30 +103,7 @@ export default function App() {
     }
   };
 
-  const handleBuyPremium = useCallback(async () => {
-    try {
-      const offerings = await Purchases.getOfferings();
-
-      if (offerings.current !== null && offerings.current.availablePackages.length !== 0) {
-        const { customerInfo } = await Purchases.purchasePackage(offerings.current.availablePackages[0]);
-
-        if (typeof customerInfo.entitlements.active['Premium'] !== "undefined") {
-          setIsPremium(true);
-          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-          Alert.alert("Parabéns!", "Você agora é PRO. Aproveite os áudios e agendamentos ilimitados!");
-        }
-      } else {
-        Alert.alert("Aviso", "Nenhum pacote de assinatura disponível no momento.");
-      }
-    } catch (e: any) {
-      if (!e.userCancelled) {
-        Alert.alert("Erro", "Ocorreu um erro ao processar o pagamento.");
-      }
-    }
-  }, []);
-
   const handlePickCustomAudio = useCallback(async () => {
-    if (featureFlags.customAudioRequiresPremium && !isPremium) return;
     try {
       const result = await DocumentPicker.getDocumentAsync({ type: 'audio/*' });
       if (!result.canceled && result.assets.length > 0) {
@@ -130,7 +112,7 @@ export default function App() {
         Alert.alert("Sucesso", "Áudio personalizado selecionado com sucesso!");
       }
     } catch (error) { logger.log("Erro ao escolher áudio", error); }
-  }, [isPremium]);
+  }, []);
 
   const openCreateModal = useCallback(() => {
     setFormMode('create');
@@ -145,26 +127,12 @@ export default function App() {
   }, []);
 
   const handleSaveDestination = useCallback((values: Parameters<typeof saveDestination>[0], editingId?: number) => {
-    const saved = saveDestination(
-      values,
-      isPremium,
-      () => {
-        Alert.alert(
-          "Limite atingido!",
-          `Na versão gratuita você pode salvar até ${featureFlags.maxFreePoints} pontos. \n\nQue tal se tornar Premium para salvar destinos ilimitados e apoiar a ideia da Rebeca?`,
-          [
-            { text: "Depois", style: "cancel" },
-            { text: "CONHECER O PRO", onPress: handleBuyPremium }
-          ]
-        );
-      },
-      editingId
-    );
+    const saved = saveDestination(values, editingId);
     if (saved) {
       setIsFormModalVisible(false);
       setCustomAudioUri(null);
     }
-  }, [saveDestination, isPremium, handleBuyPremium]);
+  }, [saveDestination]);
 
   if (activeAlarm) {
     return (
@@ -250,20 +218,29 @@ export default function App() {
         <View style={styles.pillWrapper}>
           <StatusPill state={statusPillState} label={statusPillLabel} onPress={() => setIsSheetExpanded(true)} />
         </View>
-        <IconButton icon="search" onPress={() => setIsSearchModalVisible(true)} accessibilityLabel="Buscar endereço" />
       </View>
 
-      {location && (
+      <View style={styles.rightColumn} pointerEvents="box-none">
+        <IconButton icon="search" onPress={() => setIsSearchModalVisible(true)} accessibilityLabel="Buscar endereço" />
+        {location && (
+          <IconButton
+            icon="navigation"
+            onPress={centerOnMe}
+            accessibilityLabel="Centralizar no meu local"
+            variant="outline"
+            backgroundColor={colors.surface}
+            color={colors.primary}
+          />
+        )}
         <IconButton
-          icon="navigation"
-          onPress={centerOnMe}
-          accessibilityLabel="Centralizar no meu local"
+          icon={mode === 'dark' ? 'sun' : 'moon'}
+          onPress={toggleMode}
+          accessibilityLabel={mode === 'dark' ? 'Mudar para tema claro' : 'Mudar para tema escuro'}
           variant="outline"
           backgroundColor={colors.surface}
           color={colors.primary}
-          style={styles.centerButton}
         />
-      )}
+      </View>
 
       <MainBottomSheet
         ref={sheetRef}
@@ -282,10 +259,8 @@ export default function App() {
         mode={formMode}
         initialCoords={selectedLocation}
         initialValues={editingDestination}
-        isPremium={isPremium}
         customAudioUri={customAudioUri}
         onPickCustomAudio={handlePickCustomAudio}
-        onBuyPremium={handleBuyPremium}
         onDismiss={() => setIsFormModalVisible(false)}
         onSave={handleSaveDestination}
       />
@@ -308,7 +283,7 @@ export default function App() {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   mapFill: { ...StyleSheet.absoluteFillObject },
-  topBar: { position: 'absolute', top: 50, left: spacing.lg, right: spacing.lg, flexDirection: 'row', alignItems: 'center' },
-  pillWrapper: { flex: 1, marginRight: spacing.sm, alignItems: 'flex-start' },
-  centerButton: { position: 'absolute', top: 110, right: spacing.lg },
+  topBar: { position: 'absolute', top: 50, left: spacing.lg, right: 64, flexDirection: 'row', alignItems: 'center' },
+  pillWrapper: { flex: 1, alignItems: 'flex-start' },
+  rightColumn: { position: 'absolute', top: 50, right: spacing.lg, alignItems: 'center', gap: spacing.md },
 });
