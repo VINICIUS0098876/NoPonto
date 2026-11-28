@@ -7,17 +7,14 @@ import { radii, spacing, minHitArea } from '../theme/tokens';
 export interface AlarmTarget {
   id: number;
   title: string;
-  contactPhone?: string | null;
-  contactMessage?: string | null;
 }
 
 interface Props {
   target: AlarmTarget;
   onStop: () => void;
-  onNotifyWhatsApp: () => void;
 }
 
-export default function AlarmScreen({ target, onStop, onNotifyWhatsApp }: Props) {
+export default function AlarmScreen({ target, onStop }: Props) {
   const { colors } = useThemeMode();
 
   useEffect(() => {
@@ -25,8 +22,6 @@ export default function AlarmScreen({ target, onStop, onNotifyWhatsApp }: Props)
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => true);
     return () => subscription.remove();
   }, []);
-
-  const hasContact = !!target.contactPhone && target.contactPhone.trim() !== '';
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
@@ -40,13 +35,6 @@ export default function AlarmScreen({ target, onStop, onNotifyWhatsApp }: Props)
         <Feather name="bell-off" size={36} color="#FFFFFF" />
         <Text style={styles.stopButtonText}>DESLIGAR ALARME</Text>
       </Pressable>
-
-      {hasContact && (
-        <Pressable style={[styles.whatsappButton, { backgroundColor: colors.active }]} onPress={onNotifyWhatsApp}>
-          <Ionicons name="logo-whatsapp" size={24} color="#FFFFFF" />
-          <Text style={styles.whatsappButtonText}>Avisar no WhatsApp</Text>
-        </Pressable>
-      )}
     </View>
   );
 }
@@ -63,16 +51,4 @@ const styles = StyleSheet.create({
     minHeight: minHitArea,
   },
   stopButtonText: { color: '#FFFFFF', fontWeight: 'bold', fontSize: 22, marginTop: spacing.sm, letterSpacing: 1 },
-  whatsappButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: spacing.lg,
-    paddingHorizontal: spacing.xl,
-    borderRadius: radii.card,
-    marginTop: spacing.lg,
-    width: '100%',
-    minHeight: minHitArea,
-  },
-  whatsappButtonText: { color: '#FFFFFF', fontWeight: 'bold', fontSize: 16, marginLeft: spacing.sm },
 });

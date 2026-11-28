@@ -3,8 +3,6 @@
 const MAX_TITLE_LENGTH = 60;
 const MIN_RADIUS_METERS = 100;
 const MAX_RADIUS_METERS = 5000;
-const MIN_PHONE_DIGITS = 10;
-const MAX_PHONE_DIGITS = 15;
 
 export function sanitizeTitle(rawTitle: string): string {
   const stripped = rawTitle.replace(/[\x00-\x1F\x7F]/g, '');
@@ -22,10 +20,4 @@ export function isValidCoordinate(latitude: number, longitude: number): boolean 
     latitude >= -90 && latitude <= 90 &&
     longitude >= -180 && longitude <= 180
   );
-}
-
-export function sanitizePhone(rawPhone: string): string | null {
-  const digitsOnly = rawPhone.replace(/\D/g, '');
-  if (digitsOnly.length < MIN_PHONE_DIGITS || digitsOnly.length > MAX_PHONE_DIGITS) return null;
-  return digitsOnly;
 }

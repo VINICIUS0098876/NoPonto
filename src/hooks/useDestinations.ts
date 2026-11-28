@@ -7,7 +7,7 @@ import type { AlarmTarget } from '../components/AlarmScreen';
 import * as StorageService from '../services/StorageService';
 import * as AlarmService from '../services/AlarmService';
 import * as NotificationService from '../services/NotificationService';
-import { sanitizeTitle, clampRadius, isValidCoordinate, sanitizePhone } from '../utils/validation';
+import { sanitizeTitle, clampRadius, isValidCoordinate } from '../utils/validation';
 import { getDistanceInMeters } from '../utils/distance';
 import { logger } from '../utils/logger';
 
@@ -43,17 +43,6 @@ export interface UseDestinationsResult {
   toggleActive: (id: number, currentStatus: number) => void;
   shareLocation: (dest: Destination) => void;
   stopAlarm: () => void;
-  notifyFromAlarm: () => void;
-}
-
-function sendWhatsApp(phone: string, message: string) {
-  const cleanPhone = sanitizePhone(phone);
-  if (!cleanPhone) {
-    logger.warn('Número de telefone inválido, WhatsApp não será aberto', phone);
-    return;
-  }
-  const url = `whatsapp://send?phone=${cleanPhone}&text=${encodeURIComponent(message)}`;
-  Linking.openURL(url).catch(() => Alert.alert("Aviso", "Não foi possível abrir o WhatsApp."));
 }
 
 export function useDestinations(
@@ -146,23 +135,11 @@ export function useDestinations(
     });
   }, []);
 
-  const notifyFromAlarm = useCallback(() => {
-    setActiveAlarm((current) => {
-      if (current) {
-        AlarmService.stopAlarm(current.id);
-        sendWhatsApp(current.contactPhone || '', current.contactMessage || `Já estou chegando em ${current.title}!`);
-      }
-      return null;
-    });
-  }, []);
-
   useEffect(() => {
     const openAlarmFromPayload = (data: NotificationService.AlarmNotificationPayload) => {
       setActiveAlarm({
         id: data.destinationId,
         title: data.title,
-        contactPhone: data.contactPhone,
-        contactMessage: data.contactMessage,
       });
     };
 
@@ -242,8 +219,6 @@ export function useDestinations(
         setActiveAlarm({
           id: item.id,
           title: item.title,
-          contactPhone: item.contact_phone,
-          contactMessage: item.contact_message,
         });
       });
 
@@ -322,6 +297,5 @@ export function useDestinations(
     toggleActive,
     shareLocation,
     stopAlarm,
-    notifyFromAlarm,
   };
 }

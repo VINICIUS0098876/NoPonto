@@ -74,7 +74,7 @@ function AppContent() {
 
   const {
     destinations, activeAlarm, saveDestination, deleteDestination, toggleActive,
-    shareLocation, stopAlarm, notifyFromAlarm, nearestActiveDestination,
+    shareLocation, stopAlarm, nearestActiveDestination,
   } = useDestinations(location, isHighAccuracy, setIsHighAccuracy);
 
   const [customAudioUri, setCustomAudioUri] = useState<string | null>(null);
@@ -154,7 +154,6 @@ function AppContent() {
       <AlarmScreen
         target={activeAlarm}
         onStop={stopAlarm}
-        onNotifyWhatsApp={notifyFromAlarm}
       />
     );
   }

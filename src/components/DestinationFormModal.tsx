@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { View, Text, TextInput, Modal, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Switch } from 'react-native';
 import Slider from '@react-native-community/slider';
 import DateTimePicker from '@react-native-community/datetimepicker';
-import { Feather, Ionicons } from '@expo/vector-icons';
+import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { Destination } from '../types';
 import { useThemeMode } from '../hooks/useThemeMode';
@@ -64,9 +64,6 @@ export default function DestinationFormModal({
   const [isCustomRadius, setIsCustomRadius] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [vibrationEnabled, setVibrationEnabled] = useState(true);
-  const [contactPhone, setContactPhone] = useState('');
-  const [contactMessage, setContactMessage] = useState('');
-  const [showWhatsAppFields, setShowWhatsAppFields] = useState(false);
   const [scheduleDays, setScheduleDays] = useState<number[]>([]);
   const [scheduleTime, setScheduleTime] = useState<Date | null>(null);
   const [showTimePicker, setShowTimePicker] = useState(false);
@@ -79,9 +76,6 @@ export default function DestinationFormModal({
       setIsCustomRadius(!RADIUS_CHIPS.includes(initialValues.radius_meters));
       setSoundEnabled(initialValues.sound_enabled === 1);
       setVibrationEnabled(initialValues.vibration_enabled === 1);
-      setContactPhone(initialValues.contact_phone ?? '');
-      setContactMessage(initialValues.contact_message ?? '');
-      setShowWhatsAppFields(!!initialValues.contact_phone);
       setScheduleDays(initialValues.schedule_days ? initialValues.schedule_days.split(',').map(Number) : []);
       setScheduleTime(initialValues.schedule_time ? parseTimeStringToDate(initialValues.schedule_time) : null);
     } else {
@@ -90,9 +84,6 @@ export default function DestinationFormModal({
       setIsCustomRadius(false);
       setSoundEnabled(true);
       setVibrationEnabled(true);
-      setContactPhone('');
-      setContactMessage('');
-      setShowWhatsAppFields(false);
       setScheduleDays([]);
       setScheduleTime(null);
     }
@@ -125,8 +116,8 @@ export default function DestinationFormModal({
         radiusMeters: radius,
         soundEnabled,
         vibrationEnabled,
-        contactPhone,
-        contactMessage,
+        contactPhone: '',
+        contactMessage: '',
         customAudioUri,
         scheduleDaysCsv: scheduleDays.length > 0 ? scheduleDays.join(',') : null,
         scheduleTime: scheduleTime ? formatDateToTimeString(scheduleTime) : null,
@@ -245,31 +236,6 @@ export default function DestinationFormModal({
             )}
           </View>
 
-          {!showWhatsAppFields ? (
-            <Pressable onPress={() => setShowWhatsAppFields(true)} style={styles.whatsappToggle}>
-              <Ionicons name="logo-whatsapp" size={16} color={colors.active} />
-              <Text style={[styles.whatsappToggleText, { color: colors.active }]}>Avisar alguém no WhatsApp (opcional)</Text>
-            </Pressable>
-          ) : (
-            <>
-              <TextInput
-                style={[styles.input, { backgroundColor: colors.background, color: colors.textPrimary, borderColor: colors.border }]}
-                placeholder="WhatsApp para avisar"
-                placeholderTextColor={colors.textSecondary}
-                keyboardType="phone-pad"
-                value={contactPhone}
-                onChangeText={setContactPhone}
-              />
-              <TextInput
-                style={[styles.input, { backgroundColor: colors.background, color: colors.textPrimary, borderColor: colors.border }]}
-                placeholder="Mensagem automática..."
-                placeholderTextColor={colors.textSecondary}
-                value={contactMessage}
-                onChangeText={setContactMessage}
-              />
-            </>
-          )}
-
           <Pressable
             onPress={onPickCustomAudio}
             style={[styles.audioButton, { backgroundColor: customAudioUri ? colors.active + '22' : colors.background, borderColor: colors.border }]}
@@ -315,8 +281,6 @@ const styles = StyleSheet.create({
   dayCircle: { width: 35, height: 35, borderRadius: 20, justifyContent: 'center', alignItems: 'center' },
   timeButton: { flexDirection: 'row', alignItems: 'center', padding: spacing.sm, borderRadius: radii.input, justifyContent: 'center', gap: spacing.sm, minHeight: 48 },
   timeButtonText: { fontWeight: '600', fontSize: 13 },
-  whatsappToggle: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.md, padding: spacing.sm, minHeight: 48 },
-  whatsappToggleText: { fontWeight: '600', fontSize: 14 },
   audioButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', padding: spacing.md, borderRadius: radii.input, borderWidth: 1, marginBottom: spacing.md, minHeight: 48 },
   saveButton: { padding: spacing.md, borderRadius: radii.input, alignItems: 'center', minHeight: 48, justifyContent: 'center' },
   saveButtonText: { color: '#FFFFFF', fontWeight: 'bold', fontSize: 16 },
