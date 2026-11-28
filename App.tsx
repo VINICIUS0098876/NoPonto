@@ -22,6 +22,8 @@ import { LOCATION_TASK_NAME } from './src/services/GeolocationService';
 import * as NotificationService from './src/services/NotificationService';
 import * as AlarmService from './src/services/AlarmService';
 import { featureFlags } from './src/config/featureFlags';
+import { sanitizeTitle, clampRadius, isValidCoordinate, sanitizePhone } from './src/utils/validation';
+import { logger } from './src/utils/logger';
 
 const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 const MAP_EXPANDED_PIXELS = SCREEN_HEIGHT * 0.85; 
@@ -150,7 +152,7 @@ export default function App() {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
         Alert.alert("Sucesso", "Áudio personalizado selecionado com sucesso!");
       }
-    } catch (error) { console.log("Erro ao escolher áudio", error); }
+    } catch (error) { logger.log("Erro ao escolher áudio", error); }
   }, [isPremium, handleBuyPremium]);
 
   const handleSearchAddress = async () => {
@@ -173,15 +175,24 @@ export default function App() {
   };
 
   const sendWhatsApp = (phone: string, message: string) => {
-    if (!phone) return;
-    const cleanPhone = phone.replace(/\D/g, ''); 
+    const cleanPhone = sanitizePhone(phone);
+    if (!cleanPhone) {
+      logger.warn('Número de telefone inválido, WhatsApp não será aberto', phone);
+      return;
+    }
     const url = `whatsapp://send?phone=${cleanPhone}&text=${encodeURIComponent(message)}`;
     Linking.openURL(url).catch(() => Alert.alert("Aviso", "Não foi possível abrir o WhatsApp."));
   };
 
   const handleShareLocation = useCallback((dest: Destination) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    const link = `https://vinicius0098876.github.io/BusAlert/?title=${encodeURIComponent(dest.title)}&lat=${dest.latitude}&lng=${dest.longitude}&radius=${dest.radius_meters}`;
+    if (!isValidCoordinate(dest.latitude, dest.longitude)) {
+      logger.warn('handleShareLocation: destino com coordenadas inválidas, compartilhamento cancelado', dest);
+      return;
+    }
+    const safeTitle = sanitizeTitle(dest.title);
+    const safeRadius = clampRadius(dest.radius_meters);
+    const link = `https://vinicius0098876.github.io/BusAlert/?title=${encodeURIComponent(safeTitle)}&lat=${dest.latitude}&lng=${dest.longitude}&radius=${safeRadius}`;
     const message = `📍 Salva esse ponto no seu Alarme de Ônibus:\n\n${link}`;
     Linking.openURL(`whatsapp://send?text=${encodeURIComponent(message)}`).catch(() => Alert.alert("Aviso", "Ocorreu um erro ao tentar abrir o WhatsApp."));
   }, []);
@@ -239,7 +250,7 @@ export default function App() {
             setIsPremium(true);
           }
         } catch (e) {
-          console.log("Erro ao checar status de compra do RevenueCat:", e);
+          logger.log("Erro ao checar status de compra do RevenueCat:", e);
         }
 
         try {
@@ -248,9 +259,9 @@ export default function App() {
             setLocation(fastLocation);
             if (!selectedLocation) setSelectedLocation({ latitude: fastLocation.coords.latitude, longitude: fastLocation.coords.longitude });
           }
-        } catch (e) { console.log("Aguardando satélite..."); }
+        } catch (e) { logger.log("Aguardando satélite..."); }
       }
-    } catch (e) { console.log("Erro geral:", e); }
+    } catch (e) { logger.log("Erro geral:", e); }
     finally {
       setShowPermissionPrimer(false);
       setIsAppReady(true);
@@ -325,7 +336,7 @@ export default function App() {
           setShowPermissionPrimer(true);
         }
       } catch (e) {
-        console.log("Erro geral:", e);
+        logger.log("Erro geral:", e);
         setIsAppReady(true);
       }
     }
@@ -349,12 +360,12 @@ export default function App() {
             return acc;
           }, {} as Record<string, string>);
 
-          const sharedTitle = params.title || "Ponto Recebido";
+          const sharedTitle = sanitizeTitle(params.title || "Ponto Recebido");
           const sharedLat = parseFloat(params.lat || "0");
           const sharedLng = parseFloat(params.lng || "0");
-          const sharedRadius = parseInt(params.radius || "500", 10);
+          const sharedRadius = clampRadius(parseInt(params.radius || "500", 10));
 
-          if (sharedLat !== 0) {
+          if (sharedLat !== 0 && isValidCoordinate(sharedLat, sharedLng)) {
             Alert.alert(
               "Novo Ponto Recebido! 📍",
               `Deseja salvar o alarme para "${sharedTitle}"?`,
@@ -365,12 +376,15 @@ export default function App() {
                     StorageService.insertSharedDestination(sharedTitle, sharedLat, sharedLng, sharedRadius);
                     loadDestinations();
                     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-                  } catch (e) { console.log(e); }
+                  } catch (e) { logger.log(e); }
                 }}
               ]
             );
+          } else if (sharedLat !== 0) {
+            logger.warn('Deep link com coordenadas fora do intervalo válido, ignorado', params);
+            Alert.alert("Aviso", "Não foi possível processar esse link.");
           }
-        } catch (e) { console.log("Erro ao interceptar Link", e); }
+        } catch (e) { logger.log("Erro ao interceptar Link", e); }
       }
     };
 
@@ -484,7 +498,7 @@ export default function App() {
                 `O seu alarme para "${dest.title}" foi ativado automaticamente!`
               );
             } catch (err) {
-              console.log("Erro ao ligar o alarme automático:", err);
+              logger.log("Erro ao ligar o alarme automático:", err);
             }
           }
         }
@@ -501,7 +515,7 @@ export default function App() {
   const loadDestinations = useCallback(() => {
     try {
       setDestinations(StorageService.getAllDestinations());
-    } catch (error) { console.log("Erro ao carregar dados:", error); }
+    } catch (error) { logger.log("Erro ao carregar dados:", error); }
   }, []);
 
   const handleSave = useCallback(() => {
@@ -531,10 +545,10 @@ export default function App() {
       const timeString = scheduleTime ? `${scheduleTime.getHours().toString().padStart(2, '0')}:${scheduleTime.getMinutes().toString().padStart(2, '0')}` : null;
 
       StorageService.insertDestination({
-        title,
+        title: sanitizeTitle(title),
         latitude: selectedLocation.latitude,
         longitude: selectedLocation.longitude,
-        radiusMeters: radius,
+        radiusMeters: clampRadius(radius),
         soundEnabled,
         vibrationEnabled,
         contactPhone,

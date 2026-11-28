@@ -1,4 +1,8 @@
 import { LEAFLET_JS, LEAFLET_CSS } from './vendor/leafletAssets';
+import { isValidCoordinate } from '../utils/validation';
+
+const FALLBACK_LATITUDE = -23.5225;
+const FALLBACK_LONGITUDE = -46.8354;
 
 export interface BuildMapHtmlOptions {
   apiKey: string;
@@ -13,6 +17,8 @@ export interface BuildMapHtmlOptions {
 // Os tiles (imagens do mapa em si) continuam vindo de rede (CARTO) — isso é inevitável
 // com qualquer provedor de mapas, mas a biblioteca do mapa em si funciona offline.
 export function buildMapHtml({ apiKey, initialLatitude, initialLongitude, isNightTime }: BuildMapHtmlOptions): string {
+  const safeLat = isValidCoordinate(initialLatitude, initialLongitude) ? initialLatitude : FALLBACK_LATITUDE;
+  const safeLng = isValidCoordinate(initialLatitude, initialLongitude) ? initialLongitude : FALLBACK_LONGITUDE;
   return `<!doctype html>
 <html>
 <head>
@@ -31,7 +37,7 @@ export function buildMapHtml({ apiKey, initialLatitude, initialLongitude, isNigh
 (function () {
   var API_KEY = ${JSON.stringify(apiKey)};
   var map = L.map('map', { zoomControl: false, attributionControl: true })
-    .setView([${initialLatitude}, ${initialLongitude}], 15);
+    .setView([${JSON.stringify(safeLat)}, ${JSON.stringify(safeLng)}], 15);
 
   var TILE_URLS = {
     light: 'https://api.maptiler.com/maps/streets-v2/256/{z}/{x}/{y}.png?key=' + API_KEY,
@@ -50,9 +56,16 @@ export function buildMapHtml({ apiKey, initialLatitude, initialLongitude, isNigh
   });
 
   function makeDotIcon(color) {
+    var el = document.createElement('div');
+    el.style.width = '16px';
+    el.style.height = '16px';
+    el.style.borderRadius = '50%';
+    el.style.background = color;
+    el.style.border = '2px solid #fff';
+    el.style.boxShadow = '0 0 4px rgba(0,0,0,0.4)';
     return L.divIcon({
       className: '',
-      html: '<div style="width:16px;height:16px;border-radius:50%;background:' + color + ';border:2px solid #fff;box-shadow:0 0 4px rgba(0,0,0,0.4);"></div>',
+      html: el,
       iconSize: [16, 16],
       iconAnchor: [8, 8]
     });

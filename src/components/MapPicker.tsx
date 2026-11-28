@@ -3,6 +3,8 @@ import { View, StyleSheet } from 'react-native';
 import WebView from 'react-native-webview';
 import { buildMapHtml } from './mapHtml';
 import { Destination } from '../types';
+import { isValidCoordinate } from '../utils/validation';
+import { logger } from '../utils/logger';
 
 const MAP_TILES_API_KEY = process.env.EXPO_PUBLIC_MAP_TILES_API_KEY ?? '';
 
@@ -89,21 +91,39 @@ const MapPicker = forwardRef<MapPickerHandle, Props>(function MapPicker(
     <View style={styles.container}>
       <WebView
         ref={webviewRef}
-        originWhitelist={['*']}
+        originWhitelist={['about:blank']}
+        allowFileAccess={false}
+        allowUniversalAccessFromFileURLs={false}
+        mixedContentMode="never"
+        javaScriptCanOpenWindowsAutomatically={false}
         source={{ html }}
         style={styles.webview}
         javaScriptEnabled
         domStorageEnabled
         onMessage={(event: { nativeEvent: { data: string } }) => {
+          let data: unknown;
           try {
-            const data = JSON.parse(event.nativeEvent.data);
-            if (data.type === 'ready') {
-              setIsMapReady(true);
-            } else if (data.type === 'pick') {
-              onPressMap({ latitude: data.latitude, longitude: data.longitude });
-            }
+            data = JSON.parse(event.nativeEvent.data);
           } catch (e) {
-            // mensagem malformada, ignora
+            logger.warn('MapPicker: mensagem malformada do WebView', e);
+            return;
+          }
+
+          if (!data || typeof data !== 'object') return;
+          const { type } = data as { type?: unknown };
+
+          if (type === 'ready') {
+            setIsMapReady(true);
+            return;
+          }
+
+          if (type === 'pick') {
+            const { latitude, longitude } = data as { latitude?: unknown; longitude?: unknown };
+            if (typeof latitude === 'number' && typeof longitude === 'number' && isValidCoordinate(latitude, longitude)) {
+              onPressMap({ latitude, longitude });
+            } else {
+              logger.warn('MapPicker: coordenadas inválidas recebidas do WebView', data);
+            }
           }
         }}
       />

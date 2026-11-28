@@ -20,6 +20,7 @@ export default {
     },
     "android": {
       "package": "com.vinicius.alarmeonibus",
+      "allowBackup": false,
       "permissions": [
         "ACCESS_COARSE_LOCATION",
         "ACCESS_FINE_LOCATION",
