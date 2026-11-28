@@ -69,7 +69,7 @@ function AppContent() {
     location, isHighAccuracy, setIsHighAccuracy, gpsServicesEnabled, foregroundPermissionDenied,
     satelliteTimeoutReached, showPermissionPrimer, isAppReady,
     finishAppSetup, retryGpsCheck, skipSatelliteWait, retrySatelliteFix,
-    openLocationSettings, openAppSettings,
+    openLocationSettings, openAppSettings, updateForegroundNotificationText,
   } = useGpsStatus();
 
   const {
@@ -95,6 +95,21 @@ function AppContent() {
       setSelectedLocation({ latitude: location.coords.latitude, longitude: location.coords.longitude });
     }
   }, [location, selectedLocation]);
+
+  // Deriva primitivos estáveis (id/título) em vez de usar o objeto
+  // `nearestActiveDestination` inteiro como dependência — ele é recalculado a
+  // cada atualização de GPS (a distância muda), o que reiniciaria a notificação
+  // de monitoramento a cada tick de localização.
+  const nearestActiveDestinationId = nearestActiveDestination?.destination.id ?? null;
+  const nearestActiveDestinationTitle = nearestActiveDestination?.destination.title ?? null;
+
+  useEffect(() => {
+    if (nearestActiveDestinationId !== null && nearestActiveDestinationTitle) {
+      updateForegroundNotificationText('Monitoramento de Viagem', `Acompanhando trajeto até ${nearestActiveDestinationTitle}`);
+    } else {
+      updateForegroundNotificationText('BusAlerta', 'Pronto para monitorar seu destino');
+    }
+  }, [nearestActiveDestinationId, nearestActiveDestinationTitle, updateForegroundNotificationText]);
 
   const centerOnMe = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);

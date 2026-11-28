@@ -8,9 +8,9 @@ export default {
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "splash": {
-      "image": "./assets/splash.png",
+      "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
-      "backgroundColor": "#ffffff"
+      "backgroundColor": "#0B0F19"
     },
     "assetBundlePatterns": [
       "**/*"
@@ -33,7 +33,7 @@ export default {
       ],
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#ffffff"
+        "backgroundColor": "#0B0F19"
       }
     },
     "plugins": [
@@ -49,7 +49,8 @@ export default {
       [
         "expo-notifications",
         {
-          "icon": "./assets/icon.png",
+          "icon": "./assets/notification-icon.png",
+          "color": "#2563EB",
           "sounds": ["./assets/alarme.mp3"]
         }
       ]

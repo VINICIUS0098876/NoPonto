@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, AppState, Linking, Platform } from 'react-native';
 import * as Location from 'expo-location';
 import { Audio } from 'expo-av';
@@ -24,6 +24,7 @@ export interface UseGpsStatusResult {
   retrySatelliteFix: () => Promise<void>;
   openLocationSettings: () => void;
   openAppSettings: () => void;
+  updateForegroundNotificationText: (title: string, body: string) => Promise<void>;
 }
 
 export function useGpsStatus(): UseGpsStatusResult {
@@ -34,6 +35,10 @@ export function useGpsStatus(): UseGpsStatusResult {
   const [satelliteTimeoutReached, setSatelliteTimeoutReached] = useState(false);
   const [location, setLocation] = useState<Location.LocationObject | null>(null);
   const [isHighAccuracy, setIsHighAccuracy] = useState(true);
+  // Guarda o último título/texto aplicado na notificação de monitoramento, pra que a
+  // troca de modo de precisão (que reinicia o rastreamento em segundo plano) não
+  // sobrescreva um texto já customizado (ex.: "Monitoramento de Viagem") com o padrão.
+  const notificationTextRef = useRef({ title: 'BusAlerta', body: 'Pronto para monitorar seu destino' });
 
   const finishAppSetup = useCallback(async () => {
     try {
@@ -171,16 +176,25 @@ export function useGpsStatus(): UseGpsStatusResult {
 
       let { status: bgStatus } = await GeolocationService.getBackgroundPermissionStatus();
       if (bgStatus === 'granted') {
-        await GeolocationService.startBackgroundUpdates(
-          accuracyMode,
-          isHighAccuracy ? "Alarme: 🎯 Alta Precisão" : "Alarme: 🔋 Economia de Bateria",
-          isHighAccuracy ? "Monitorando chegada ao destino..." : "Longe do destino. Modo cruzeiro ativo."
-        );
+        const { title, body } = notificationTextRef.current;
+        await GeolocationService.startBackgroundUpdates(accuracyMode, title, body);
       }
     }
     startDynamicTracking();
     return () => { if (locationSub) locationSub.remove(); };
   }, [isHighAccuracy, isAppReady]);
+
+  const updateForegroundNotificationText = useCallback(async (title: string, body: string) => {
+    notificationTextRef.current = { title, body };
+    try {
+      const { status: bgStatus } = await GeolocationService.getBackgroundPermissionStatus();
+      if (bgStatus !== 'granted') return;
+      const accuracyMode: GeolocationService.AccuracyMode = isHighAccuracy ? 'high' : 'balanced';
+      await GeolocationService.startBackgroundUpdates(accuracyMode, title, body);
+    } catch (e) {
+      logger.log('Erro ao atualizar notificação de monitoramento:', e);
+    }
+  }, [isHighAccuracy]);
 
   return {
     location,
@@ -197,5 +211,6 @@ export function useGpsStatus(): UseGpsStatusResult {
     retrySatelliteFix,
     openLocationSettings,
     openAppSettings,
+    updateForegroundNotificationText,
   };
 }
