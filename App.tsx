@@ -19,6 +19,8 @@ import { logger } from './src/utils/logger';
 import { ThemeModeProvider, useThemeMode } from './src/hooks/useThemeMode';
 import { useGpsStatus } from './src/hooks/useGpsStatus';
 import { useDestinations } from './src/hooks/useDestinations';
+import { useBatteryExemption } from './src/hooks/useBatteryExemption';
+import { parseSchedule } from './src/services/ScheduleService';
 import { spacing } from './src/theme/tokens';
 
 // Raio usado só pra pré-visualização do círculo ao redor do ponto selecionado
@@ -41,7 +43,7 @@ function AppContent() {
     location, gpsServicesEnabled, foregroundPermissionDenied,
     satelliteTimeoutReached, showPermissionPrimer, isAppReady,
     finishAppSetup, retryGpsCheck, skipSatelliteWait, retrySatelliteFix,
-    openLocationSettings, openAppSettings, setMonitoredTitle,
+    openLocationSettings, openAppSettings, setMonitoring,
   } = useGpsStatus();
 
   const {
@@ -86,9 +88,19 @@ function AppContent() {
     destinations.find((dest) => dest.is_active === 1)?.title ??
     null;
 
+  const scheduledDestination = destinations.find((dest) => parseSchedule(dest) !== null);
+  const scheduleDescription = scheduledDestination
+    ? `${scheduledDestination.title} às ${scheduledDestination.schedule_time}`
+    : null;
+
   useEffect(() => {
-    setMonitoredTitle(monitoredTitle);
-  }, [monitoredTitle, setMonitoredTitle]);
+    if (monitoredTitle !== null) setMonitoring('alarm', monitoredTitle);
+    else if (scheduleDescription !== null) setMonitoring('schedule', scheduleDescription);
+    else setMonitoring(null, '');
+  }, [monitoredTitle, scheduleDescription, setMonitoring]);
+
+  const needsBackground = monitoredTitle !== null || scheduleDescription !== null;
+  const { isBatteryRestricted, requestExemption } = useBatteryExemption(isAppReady && !activeAlarm && needsBackground);
 
   const centerOnMe = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -211,6 +223,9 @@ function AppContent() {
       <View style={styles.topBar} pointerEvents="box-none">
         <View style={styles.pillWrapper}>
           <StatusPill state={statusPillState} label={statusPillLabel} onPress={() => setIsSheetExpanded(true)} />
+          {isBatteryRestricted && needsBackground && (
+            <StatusPill state="warning" label="Bateria restrita • Toque para liberar" onPress={requestExemption} />
+          )}
         </View>
       </View>
 
@@ -278,6 +293,6 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   mapFill: { ...StyleSheet.absoluteFillObject },
   topBar: { position: 'absolute', top: 50, left: spacing.lg, right: 64, flexDirection: 'row', alignItems: 'center' },
-  pillWrapper: { flex: 1, alignItems: 'flex-start' },
+  pillWrapper: { flex: 1, alignItems: 'flex-start', gap: spacing.sm },
   rightColumn: { position: 'absolute', top: 50, right: spacing.lg, alignItems: 'center', gap: spacing.md },
 });

@@ -6,6 +6,8 @@ import { Platform } from 'react-native';
 const ALARM_CHANNEL_ID = 'arrival-alarm-v2';
 const SILENT_ALARM_CHANNEL_ID = 'arrival-alarm-silent-v2';
 const LEGACY_CHANNEL_IDS = ['alarm'];
+const SCHEDULE_CHANNEL_ID = 'schedule-reminder';
+const SCHEDULE_REMINDER_PREFIX = 'schedule-reminder-';
 
 const VIBRATION_PATTERN = [0, 1000, 400, 1000, 400, 1000, 400, 1000];
 
@@ -45,6 +47,10 @@ export async function configureAlarmChannelAsync() {
     ...baseChannel,
     name: 'Alarme de Chegada (só vibração)',
     sound: null,
+  });
+  await Notifications.setNotificationChannelAsync(SCHEDULE_CHANNEL_ID, {
+    name: 'Lembrete de alarme agendado',
+    importance: Notifications.AndroidImportance.HIGH,
   });
 
   await Promise.all(LEGACY_CHANNEL_IDS.map((id) => Notifications.deleteNotificationChannelAsync(id)));
@@ -118,9 +124,58 @@ export async function cancelAlarmNotificationsFor(destinationId: number) {
   await Promise.all(presentedToDismiss.map((n) => Notifications.dismissNotificationAsync(n.request.identifier)));
 }
 
+export interface ScheduleReminder {
+  destinationId: number;
+  title: string;
+  weekday: number; // 0 = domingo, como em Date.getDay()
+  hour: number;
+  minute: number;
+}
+
+let pendingReminderSync: Promise<void> = Promise.resolve();
+
+// Lembretes semanais agendados no SO: chegam mesmo com o app encerrado ou após reiniciar o
+// celular, casos em que a ativação automática não tem como rodar.
+export function syncScheduleReminders(reminders: ScheduleReminder[]): Promise<void> {
+  const result = pendingReminderSync.then(() => replaceScheduleReminders(reminders));
+  pendingReminderSync = result.catch(() => undefined);
+  return result;
+}
+
+async function replaceScheduleReminders(reminders: ScheduleReminder[]) {
+  const scheduled = await Notifications.getAllScheduledNotificationsAsync();
+  await Promise.all(
+    scheduled
+      .filter(({ identifier }) => identifier.startsWith(SCHEDULE_REMINDER_PREFIX))
+      .map(({ identifier }) => Notifications.cancelScheduledNotificationAsync(identifier))
+  );
+
+  for (const { destinationId, title, weekday, hour, minute } of reminders) {
+    await Notifications.scheduleNotificationAsync({
+      identifier: `${SCHEDULE_REMINDER_PREFIX}${destinationId}-${weekday}`,
+      content: { title: `Hora do seu alarme: ${title}`, body: 'Toque para conferir se o monitoramento está ativo.' },
+      trigger: {
+        type: Notifications.SchedulableTriggerInputTypes.WEEKLY,
+        weekday: weekday + 1, // o Expo conta a partir de 1 = domingo
+        hour,
+        minute,
+        channelId: SCHEDULE_CHANNEL_ID,
+      },
+    });
+  }
+}
+
+// Só notificações de chegada carregam destinationId; tocar num lembrete de agendamento apenas
+// abre o app, sem mostrar a tela de alarme.
+function getAlarmPayload(response: Notifications.NotificationResponse): AlarmNotificationPayload | null {
+  const data = response.notification.request.content.data;
+  return typeof data?.destinationId === 'number' ? (data as unknown as AlarmNotificationPayload) : null;
+}
+
 export function addNotificationResponseListener(callback: (data: AlarmNotificationPayload) => void) {
   return Notifications.addNotificationResponseReceivedListener((response) => {
-    callback(response.notification.request.content.data as unknown as AlarmNotificationPayload);
+    const payload = getAlarmPayload(response);
+    if (payload) callback(payload);
   });
 }
 
@@ -129,6 +184,5 @@ export function addNotificationResponseListener(callback: (data: AlarmNotificati
 // registrado depois que o app já terminou de subir.
 export async function getLastNotificationResponseAsync(): Promise<AlarmNotificationPayload | null> {
   const response = await Notifications.getLastNotificationResponseAsync();
-  if (!response) return null;
-  return response.notification.request.content.data as unknown as AlarmNotificationPayload;
+  return response ? getAlarmPayload(response) : null;
 }

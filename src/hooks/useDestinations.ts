@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, Linking } from 'react-native';
+import { Alert, AppState, Linking } from 'react-native';
 import * as Location from 'expo-location';
 import * as Haptics from 'expo-haptics';
 import { Destination } from '../types';
@@ -7,6 +7,7 @@ import type { AlarmTarget } from '../components/AlarmScreen';
 import * as StorageService from '../services/StorageService';
 import * as AlarmService from '../services/AlarmService';
 import * as NotificationService from '../services/NotificationService';
+import * as ScheduleService from '../services/ScheduleService';
 import { sanitizeTitle, clampRadius, isValidCoordinate } from '../utils/validation';
 import { getDistanceInMeters } from '../utils/distance';
 import { logger } from '../utils/logger';
@@ -70,6 +71,7 @@ export function useDestinations(location: Location.LocationObject | null): UseDe
 
       if (editingId) {
         StorageService.updateDestination({ ...sanitizedInput, id: editingId });
+        ScheduleService.markScheduleHandled(editingId);
       } else {
         StorageService.insertDestination(sanitizedInput);
       }
@@ -208,42 +210,49 @@ export function useDestinations(location: Location.LocationObject | null): UseDe
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [destinations, location === null]);
 
+  useEffect(() => ScheduleService.addActivationListener((titles) => {
+    loadDestinations();
+    if (AppState.currentState !== 'active') return;
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    Alert.alert("Alarme Automático", `Ativado no horário agendado: ${titles.join(', ')}.`);
+  }), [loadDestinations]);
+
+  // Com o app aberto. Fora da tela os timers do React Native param, e quem checa os horários
+  // é cada atualização de localização (useGpsStatus e locationTask).
   useEffect(() => {
-    const interval = setInterval(() => {
-      const now = new Date();
-      const currentDay = now.getDay();
-      const currentTimeString = `${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}`;
+    const checkSchedules = () => {
+      try {
+        ScheduleService.activateDueSchedules();
+      } catch (e) { logger.log("Erro ao checar agendamentos:", e); }
+    };
 
-      let activatedAny = false;
+    checkSchedules();
+    const interval = setInterval(checkSchedules, SCHEDULE_CHECK_INTERVAL_MS);
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') checkSchedules();
+    });
+    return () => {
+      clearInterval(interval);
+      subscription.remove();
+    };
+  }, [destinations]);
 
-      destinations.forEach(dest => {
-        if (dest.is_active === 0 && dest.schedule_time && dest.schedule_days) {
-          const daysArray = dest.schedule_days.split(',').map(Number);
+  // Serializado pra só refazer os lembretes quando um agendamento muda de fato, e não a cada
+  // recarga da lista.
+  const remindersKey = useMemo(() => {
+    const reminders = destinations.flatMap((dest): NotificationService.ScheduleReminder[] => {
+      const schedule = ScheduleService.parseSchedule(dest);
+      if (!schedule) return [];
+      const { days, hour, minute } = schedule;
+      return days.map((weekday) => ({ destinationId: dest.id, title: dest.title, weekday, hour, minute }));
+    });
+    return JSON.stringify(reminders);
+  }, [destinations]);
 
-          if (daysArray.includes(currentDay) && dest.schedule_time === currentTimeString) {
-            try {
-              StorageService.updateIsActive(dest.id, 1);
-              activatedAny = true;
-
-              Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-              Alert.alert(
-                "Alarme Automático",
-                `O seu alarme para "${dest.title}" foi ativado automaticamente!`
-              );
-            } catch (err) {
-              logger.log("Erro ao ligar o alarme automático:", err);
-            }
-          }
-        }
-      });
-
-      if (activatedAny) {
-        loadDestinations();
-      }
-    }, SCHEDULE_CHECK_INTERVAL_MS);
-
-    return () => clearInterval(interval);
-  }, [destinations, loadDestinations]);
+  useEffect(() => {
+    const reminders = JSON.parse(remindersKey) as NotificationService.ScheduleReminder[];
+    NotificationService.syncScheduleReminders(reminders).catch((e) => logger.log("Erro ao agendar lembretes:", e));
+  }, [remindersKey]);
 
   const nearestActiveDestination = useMemo<NearestActiveDestination | null>(() => {
     if (!location) return null;

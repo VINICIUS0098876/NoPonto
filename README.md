@@ -43,6 +43,7 @@ Quem depende de ônibus, metrô ou trem em trajetos longos — especialmente à 
 - **Mapa vetorial nativo** com MapLibre e estilos do MapTiler (`streets-v2` / `streets-v2-dark`), tema claro/escuro automático (baseado no horário) ou manual, e ponto de localização nativo com movimento suave.
 - **Busca de endereços** com debounce e seleção rápida tocando diretamente no mapa.
 - **Alarmes configuráveis:** raio de alerta personalizável (chips rápidos de 300–1000m ou slider customizado, validado no intervalo de 100–5000m), som, vibração, toque personalizado e agendamento inteligente por dias da semana e horário.
+- **Agendamento com o app fechado na tela:** o alarme liga sozinho no horário marcado enquanto o app estiver em segundo plano, e um lembrete do sistema avisa mesmo se ele tiver sido encerrado.
 - **Armazenamento 100% local e offline-first** com `expo-sqlite` — o app funciona sem conexão, exceto para carregar os tiles do mapa e a busca de endereços.
 
 ## Arquitetura e segurança

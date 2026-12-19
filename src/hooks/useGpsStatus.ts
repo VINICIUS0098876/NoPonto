@@ -1,30 +1,17 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, AppState, Linking, Platform } from 'react-native';
 import * as Location from 'expo-location';
 import * as GeolocationService from '../services/GeolocationService';
 import * as NotificationService from '../services/NotificationService';
 import * as AlarmService from '../services/AlarmService';
-import * as StorageService from '../services/StorageService';
+import * as ScheduleService from '../services/ScheduleService';
 import { logger } from '../utils/logger';
 
 const FALLBACK_LOCATION = { coords: { latitude: -23.5225, longitude: -46.8354 } } as Location.LocationObject;
 const SATELLITE_TIMEOUT_MS = 18000;
-const BATTERY_PROMPT_SETTING = 'battery_prompt_shown';
 
-// Fabricantes como Samsung e Xiaomi suspendem apps em segundo plano mesmo com foreground
-// service; só o usuário pode liberar. Pedido uma única vez.
-function promptBatteryExemptionOnce() {
-  if (Platform.OS !== 'android' || StorageService.getSetting(BATTERY_PROMPT_SETTING)) return;
-  StorageService.setSetting(BATTERY_PROMPT_SETTING, '1');
-  Alert.alert(
-    "Garanta que o alarme toque",
-    "Pra economizar bateria, o Android pode pausar o app com a tela bloqueada. Em Bateria, escolha \"Sem restrições\" (ou \"Não otimizar\") para o NoPonto.",
-    [
-      { text: "Agora não", style: "cancel" },
-      { text: "Abrir ajustes", onPress: () => Linking.openSettings() },
-    ]
-  );
-}
+// alarm: há alarme ativo ou tocando. schedule: só esperando o horário de um agendamento.
+export type MonitoringMode = 'alarm' | 'schedule';
 
 export interface UseGpsStatusResult {
   location: Location.LocationObject | null;
@@ -39,7 +26,7 @@ export interface UseGpsStatusResult {
   retrySatelliteFix: () => Promise<void>;
   openLocationSettings: () => void;
   openAppSettings: () => void;
-  setMonitoredTitle: (title: string | null) => void;
+  setMonitoring: (mode: MonitoringMode | null, description: string) => void;
 }
 
 export function useGpsStatus(): UseGpsStatusResult {
@@ -50,9 +37,14 @@ export function useGpsStatus(): UseGpsStatusResult {
   const [satelliteTimeoutReached, setSatelliteTimeoutReached] = useState(false);
   const [location, setLocation] = useState<Location.LocationObject | null>(null);
   const [isAppActive, setIsAppActive] = useState(AppState.currentState === 'active');
-  // Título do destino monitorado; null quando não há alarme ativo nem tocando.
-  const [monitoredTitle, setMonitoredTitle] = useState<string | null>(null);
-  const isMonitoring = monitoredTitle !== null;
+  const [monitoringMode, setMonitoringMode] = useState<MonitoringMode | null>(null);
+  const [monitoringDescription, setMonitoringDescription] = useState('');
+  const watcherRef = useRef<GeolocationService.PositionWatcher | null>(null);
+
+  const setMonitoring = useCallback((mode: MonitoringMode | null, description: string) => {
+    setMonitoringMode(mode);
+    setMonitoringDescription(description);
+  }, []);
 
   const finishAppSetup = useCallback(async () => {
     try {
@@ -80,8 +72,6 @@ export function useGpsStatus(): UseGpsStatusResult {
             "Confiabilidade reduzida",
             "Sem a permissão de localização \"o tempo todo\", o alarme pode não disparar com o app minimizado ou a tela bloqueada. Dá pra ativar depois em Ajustes > Apps > NoPonto > Permissões > Localização."
           );
-        } else {
-          promptBatteryExemptionOnce();
         }
         await AlarmService.configureAudioMode();
 
@@ -183,35 +173,32 @@ export function useGpsStatus(): UseGpsStatusResult {
     return () => subscription.remove();
   }, []);
 
+  useEffect(() => {
+    // Tudo checado aqui, e não em efeitos: o React não garante renderizar com a tela apagada.
+    const watcher = GeolocationService.createPositionWatcher((newLocation) => {
+      setLocation(newLocation);
+      try {
+        if (ScheduleService.activateDueSchedules().length > 0) {
+          watcher.setProfile('precise').catch((e) => logger.log('Erro ao aumentar a precisão:', e));
+        }
+      } catch (e) { logger.log('Erro ao checar agendamentos:', e); }
+      AlarmService.processPositions([newLocation.coords]).catch((e) => logger.log('Erro ao checar proximidade:', e));
+    });
+    watcherRef.current = watcher;
+    return () => {
+      watcherRef.current = null;
+      watcher.setProfile(null).catch(() => undefined);
+    };
+  }, []);
+
   // Com um alarme ativo, o GPS direto continua com a tela bloqueada: ele não passa pela fila
-  // de jobs do Android, que atrasa as entregas da task. Sem alarme, pausa fora da tela.
-  const shouldWatchPosition = isAppReady && (isAppActive || isMonitoring);
+  // de jobs do Android, que atrasa as entregas da task.
+  const needsPreciseWatch = isAppActive || monitoringMode === 'alarm';
+  const watchProfile = !isAppReady ? null : needsPreciseWatch ? 'precise' : monitoringMode === 'schedule' ? 'standby' : null;
 
   useEffect(() => {
-    if (!shouldWatchPosition) return;
-    let cancelled = false;
-    let watchSubscription: Location.LocationSubscription | null = null;
-
-    (async () => {
-      const { status: fgStatus } = await GeolocationService.getForegroundPermissionStatus();
-      if (fgStatus !== 'granted' || cancelled) return;
-      const subscription = await GeolocationService.watchPosition((newLocation) => {
-        setLocation(newLocation);
-        // Checado aqui, e não num efeito: o React não garante renderizar com a tela apagada.
-        AlarmService.processPositions([newLocation.coords]).catch((e) => logger.log('Erro ao checar proximidade:', e));
-      });
-      if (cancelled) {
-        subscription.remove();
-        return;
-      }
-      watchSubscription = subscription;
-    })().catch((e) => logger.log('Erro ao iniciar rastreamento:', e));
-
-    return () => {
-      cancelled = true;
-      watchSubscription?.remove();
-    };
-  }, [shouldWatchPosition]);
+    watcherRef.current?.setProfile(watchProfile).catch((e) => logger.log('Erro ao iniciar rastreamento:', e));
+  }, [watchProfile]);
 
   // O foreground service mantém processo e GPS vivos com a tela apagada. Só é ligado ou
   // desligado com o app visível, então um alarme que dispare em segundo plano não perde o
@@ -220,15 +207,19 @@ export function useGpsStatus(): UseGpsStatusResult {
   useEffect(() => {
     if (!isAppReady || !isAppActive) return;
     (async () => {
-      if (monitoredTitle === null) {
+      if (monitoringMode === null) {
         await GeolocationService.stopBackgroundUpdates();
         return;
       }
       const { status: fgStatus } = await GeolocationService.getForegroundPermissionStatus();
       if (fgStatus !== 'granted') return;
-      await GeolocationService.startBackgroundUpdates('NoPonto ativo', `Monitorando sua chegada: ${monitoredTitle}`);
+      if (monitoringMode === 'alarm') {
+        await GeolocationService.startBackgroundUpdates('precise', 'NoPonto ativo', `Monitorando sua chegada: ${monitoringDescription}`);
+      } else {
+        await GeolocationService.startBackgroundUpdates('standby', 'NoPonto', `Alarme agendado: ${monitoringDescription}`);
+      }
     })().catch((e) => logger.log('Erro ao atualizar monitoramento em segundo plano:', e));
-  }, [isAppReady, isAppActive, monitoredTitle]);
+  }, [isAppReady, isAppActive, monitoringMode, monitoringDescription]);
 
   return {
     location,
@@ -243,6 +234,6 @@ export function useGpsStatus(): UseGpsStatusResult {
     retrySatelliteFix,
     openLocationSettings,
     openAppSettings,
-    setMonitoredTitle,
+    setMonitoring,
   };
 }

@@ -29,7 +29,11 @@ export default {
         "FOREGROUND_SERVICE_LOCATION",
         "VIBRATE",
         "WAKE_LOCK",
-        "com.android.vending.BILLING"
+        "REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"
+      ],
+      "blockedPermissions": [
+        "com.android.vending.BILLING",
+        "android.permission.RECORD_AUDIO"
       ],
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
@@ -39,6 +43,7 @@ export default {
     "plugins": [
       "@react-native-community/datetimepicker",
       "@maplibre/maplibre-react-native",
+      ["expo-av", { "microphonePermission": false }],
       [
         "expo-location",
         {

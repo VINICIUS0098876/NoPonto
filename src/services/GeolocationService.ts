@@ -3,19 +3,26 @@ import * as TaskManager from 'expo-task-manager';
 
 export const LOCATION_TASK_NAME = 'background-location-task';
 
-// Task de segundo plano. Precisão alta fixa: o Android não deixa reconfigurar um foreground
-// service com o app fora da tela, então um perfil econômico escolhido longe do destino
-// continuaria valendo até a chegada. A economia vem de só rastrear com alarme ativo.
-const BACKGROUND_TASK_CONFIG = {
-  accuracy: Location.Accuracy.High,
-  timeInterval: 3000,
-  distanceInterval: 5,
+// precise: com alarme ativo ou app aberto. standby: só esperando o horário de um alarme
+// agendado, usando rede/Wi-Fi em vez de GPS e uma posição por minuto.
+export type TrackingProfile = 'precise' | 'standby';
+
+const STANDBY_CONFIG = {
+  accuracy: Location.Accuracy.Balanced,
+  timeInterval: 60000,
+  distanceInterval: 0,
 };
 
-const WATCH_CONFIG: Location.LocationOptions = {
-  accuracy: Location.Accuracy.BestForNavigation,
-  timeInterval: 1000,
-  distanceInterval: 2,
+// O Android não deixa reconfigurar a task com o app fora da tela. Quando um agendamento
+// ativa um alarme em segundo plano, quem passa pra alta precisão é o GPS direto (abaixo).
+const BACKGROUND_TASK_CONFIG: Record<TrackingProfile, typeof STANDBY_CONFIG> = {
+  precise: { accuracy: Location.Accuracy.High, timeInterval: 3000, distanceInterval: 5 },
+  standby: STANDBY_CONFIG,
+};
+
+const WATCH_CONFIG: Record<TrackingProfile, Location.LocationOptions> = {
+  precise: { accuracy: Location.Accuracy.BestForNavigation, timeInterval: 1000, distanceInterval: 2 },
+  standby: STANDBY_CONFIG,
 };
 
 export function hasServicesEnabled() {
@@ -42,10 +49,39 @@ export function getLastKnownPosition() {
   return Location.getLastKnownPositionAsync();
 }
 
-// Entrega as posições direto pro JS. Sustentado pelo foreground service, continua
-// funcionando com a tela bloqueada.
-export function watchPosition(onUpdate: (location: Location.LocationObject) => void) {
-  return Location.watchPositionAsync(WATCH_CONFIG, onUpdate);
+export interface PositionWatcher {
+  setProfile: (profile: TrackingProfile | null) => Promise<void>;
+}
+
+// Entrega as posições direto pro JS. Sustentado pelo foreground service, continua funcionando
+// (e pode trocar de perfil) com a tela bloqueada. As trocas são serializadas, e a assinatura
+// nova começa antes de a antiga ser encerrada.
+export function createPositionWatcher(onUpdate: (location: Location.LocationObject) => void): PositionWatcher {
+  let currentProfile: TrackingProfile | null = null;
+  let subscription: Location.LocationSubscription | null = null;
+  let pendingChange: Promise<void> = Promise.resolve();
+
+  const applyProfile = async (profile: TrackingProfile | null) => {
+    if (profile === currentProfile) return;
+    const previous = subscription;
+    if (profile) {
+      const { status } = await getForegroundPermissionStatus();
+      if (status !== 'granted') return;
+      subscription = await Location.watchPositionAsync(WATCH_CONFIG[profile], onUpdate);
+    } else {
+      subscription = null;
+    }
+    currentProfile = profile;
+    previous?.remove();
+  };
+
+  return {
+    setProfile(profile) {
+      const result = pendingChange.then(() => applyProfile(profile));
+      pendingChange = result.catch(() => undefined);
+      return result;
+    },
+  };
 }
 
 // Serializa início/parada: sem isso, uma parada ainda em andamento poderia terminar depois
@@ -60,10 +96,10 @@ function enqueue(operation: () => Promise<void>): Promise<void> {
 
 // Chamar de novo com a task já registrada só atualiza as opções, sem derrubar o serviço.
 // Só pode ser chamada com o app visível (restrição do Android pra foreground services).
-export function startBackgroundUpdates(notificationTitle: string, notificationBody: string) {
+export function startBackgroundUpdates(profile: TrackingProfile, notificationTitle: string, notificationBody: string) {
   return enqueue(() =>
     Location.startLocationUpdatesAsync(LOCATION_TASK_NAME, {
-      ...BACKGROUND_TASK_CONFIG,
+      ...BACKGROUND_TASK_CONFIG[profile],
       foregroundService: { notificationTitle, notificationBody },
     })
   );

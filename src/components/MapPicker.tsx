@@ -15,9 +15,10 @@ import {
 import { Destination, LatLng } from '../types';
 import { useThemeMode } from '../hooks/useThemeMode';
 import { getMapStyleUrl } from '../config/mapConfig';
-import { layout, mapMarkerColors, radii, spacing } from '../theme/tokens';
+import { mapMarkerColors, radii, spacing } from '../theme/tokens';
 import { circlePolygon, toLngLat } from '../utils/geo';
 import { isValidCoordinate } from '../utils/validation';
+import MapAttribution from './MapAttribution';
 
 const INITIAL_ZOOM = 15;
 const FOCUS_ZOOM = 16;
@@ -26,7 +27,6 @@ const AREA_FILL_OPACITY = 0.15;
 const AREA_OUTLINE_OPACITY = 0.6;
 const POINT_RADIUS = 7;
 const POINT_STROKE_WIDTH = 2;
-const ORNAMENT_MARGIN = spacing.sm;
 
 export interface MapPickerHandle {
   centerOn: (coords: LatLng) => void;
@@ -179,8 +179,7 @@ const MapPicker = forwardRef<MapPickerHandle, MapPickerProps>(function MapPicker
         mapStyle={styleUrl}
         logo={false}
         compass={false}
-        attribution
-        attributionPosition={{ bottom: layout.sheetCollapsedHeight + ORNAMENT_MARGIN, left: ORNAMENT_MARGIN }}
+        attribution={false}
         onPress={handlePress}
         onDidFinishLoadingMap={handleLoaded}
         onDidFailLoadingMap={handleFailed}
@@ -190,6 +189,7 @@ const MapPicker = forwardRef<MapPickerHandle, MapPickerProps>(function MapPicker
         <ShapeLayers idPrefix="selected" shapes={selectedShapes} />
         <NativeUserLocation mode="course" />
       </Map>
+      <MapAttribution />
 
       {status === 'loading' && (
         <View style={[styles.overlay, styles.centered, { backgroundColor: colors.background }]} pointerEvents="none">
