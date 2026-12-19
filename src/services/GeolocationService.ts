@@ -3,11 +3,19 @@ import * as TaskManager from 'expo-task-manager';
 
 export const LOCATION_TASK_NAME = 'background-location-task';
 
-export type AccuracyMode = 'high' | 'balanced';
+// Task de segundo plano. Precisão alta fixa: o Android não deixa reconfigurar um foreground
+// service com o app fora da tela, então um perfil econômico escolhido longe do destino
+// continuaria valendo até a chegada. A economia vem de só rastrear com alarme ativo.
+const BACKGROUND_TASK_CONFIG = {
+  accuracy: Location.Accuracy.High,
+  timeInterval: 3000,
+  distanceInterval: 5,
+};
 
-const ACCURACY_CONFIG: Record<AccuracyMode, { accuracy: Location.Accuracy; distanceInterval: number; timeInterval: number }> = {
-  high: { accuracy: Location.Accuracy.High, distanceInterval: 5, timeInterval: 3000 },
-  balanced: { accuracy: Location.Accuracy.Balanced, distanceInterval: 50, timeInterval: 15000 },
+const WATCH_CONFIG: Location.LocationOptions = {
+  accuracy: Location.Accuracy.BestForNavigation,
+  timeInterval: 1000,
+  distanceInterval: 2,
 };
 
 export function hasServicesEnabled() {
@@ -34,22 +42,37 @@ export function getLastKnownPosition() {
   return Location.getLastKnownPositionAsync();
 }
 
-export function watchPosition(mode: AccuracyMode, onUpdate: (location: Location.LocationObject) => void) {
-  const { accuracy, distanceInterval, timeInterval } = ACCURACY_CONFIG[mode];
-  return Location.watchPositionAsync({ accuracy, timeInterval, distanceInterval }, onUpdate);
+// Entrega as posições direto pro JS. Sustentado pelo foreground service, continua
+// funcionando com a tela bloqueada.
+export function watchPosition(onUpdate: (location: Location.LocationObject) => void) {
+  return Location.watchPositionAsync(WATCH_CONFIG, onUpdate);
 }
 
-export async function startBackgroundUpdates(mode: AccuracyMode, notificationTitle: string, notificationBody: string) {
-  const { accuracy, distanceInterval } = ACCURACY_CONFIG[mode];
+// Serializa início/parada: sem isso, uma parada ainda em andamento poderia terminar depois
+// de um início mais recente e derrubar o monitoramento com um alarme ativo.
+let pendingOperation: Promise<void> = Promise.resolve();
 
-  const isRegistered = await TaskManager.isTaskRegisteredAsync(LOCATION_TASK_NAME);
-  if (isRegistered) {
-    await Location.stopLocationUpdatesAsync(LOCATION_TASK_NAME);
-  }
+function enqueue(operation: () => Promise<void>): Promise<void> {
+  const result = pendingOperation.then(operation);
+  pendingOperation = result.catch(() => undefined);
+  return result;
+}
 
-  await Location.startLocationUpdatesAsync(LOCATION_TASK_NAME, {
-    accuracy,
-    distanceInterval,
-    foregroundService: { notificationTitle, notificationBody },
+// Chamar de novo com a task já registrada só atualiza as opções, sem derrubar o serviço.
+// Só pode ser chamada com o app visível (restrição do Android pra foreground services).
+export function startBackgroundUpdates(notificationTitle: string, notificationBody: string) {
+  return enqueue(() =>
+    Location.startLocationUpdatesAsync(LOCATION_TASK_NAME, {
+      ...BACKGROUND_TASK_CONFIG,
+      foregroundService: { notificationTitle, notificationBody },
+    })
+  );
+}
+
+export function stopBackgroundUpdates() {
+  return enqueue(async () => {
+    if (await TaskManager.isTaskRegisteredAsync(LOCATION_TASK_NAME)) {
+      await Location.stopLocationUpdatesAsync(LOCATION_TASK_NAME);
+    }
   });
 }

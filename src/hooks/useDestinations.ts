@@ -11,7 +11,6 @@ import { sanitizeTitle, clampRadius, isValidCoordinate } from '../utils/validati
 import { getDistanceInMeters } from '../utils/distance';
 import { logger } from '../utils/logger';
 
-const HIGH_ACCURACY_SWITCH_METERS = 3000;
 const SCHEDULE_CHECK_INTERVAL_MS = 30000;
 
 export interface NearestActiveDestination {
@@ -45,14 +44,9 @@ export interface UseDestinationsResult {
   stopAlarm: () => void;
 }
 
-export function useDestinations(
-  location: Location.LocationObject | null,
-  isHighAccuracy: boolean,
-  setIsHighAccuracy: (value: boolean) => void
-): UseDestinationsResult {
+export function useDestinations(location: Location.LocationObject | null): UseDestinationsResult {
   const [destinations, setDestinations] = useState<Destination[]>([]);
-  const [triggeredAlarms, setTriggeredAlarms] = useState<number[]>([]);
-  const [activeAlarm, setActiveAlarm] = useState<AlarmTarget | null>(null);
+  const [activeAlarm, setActiveAlarm] = useState<AlarmTarget | null>(AlarmService.getRingingAlarm);
 
   const loadDestinations = useCallback(() => {
     try {
@@ -110,7 +104,6 @@ export function useDestinations(
     const newStatus = currentStatus === 1 ? 0 : 1;
     try {
       StorageService.updateIsActive(id, newStatus);
-      if (newStatus === 1) setTriggeredAlarms((prev) => prev.filter((alarmId) => alarmId !== id));
       loadDestinations();
     } catch (error) {}
   }, [loadDestinations]);
@@ -203,37 +196,17 @@ export function useDestinations(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  useEffect(() => AlarmService.addAlarmListener((alarm) => {
+    setActiveAlarm(alarm);
+    loadDestinations();
+  }), [loadDestinations]);
+
+  // Cobre um destino salvo ou reativado já dentro do raio, sem esperar o próximo sinal de GPS.
   useEffect(() => {
-    if (location && destinations.length > 0) {
-      const { hits, minDistanceToActiveAlarm } = AlarmService.checkProximity(
-        { latitude: location.coords.latitude, longitude: location.coords.longitude },
-        destinations,
-        triggeredAlarms
-      );
-
-      hits.forEach(({ destination: item }) => {
-        setTriggeredAlarms((prev) => [...prev, item.id]);
-        AlarmService.triggerAlarm(item, 'foreground');
-        loadDestinations();
-
-        setActiveAlarm({
-          id: item.id,
-          title: item.title,
-        });
-      });
-
-      if (minDistanceToActiveAlarm !== Infinity) {
-        if (minDistanceToActiveAlarm > HIGH_ACCURACY_SWITCH_METERS && isHighAccuracy) {
-          setIsHighAccuracy(false);
-          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-        } else if (minDistanceToActiveAlarm <= HIGH_ACCURACY_SWITCH_METERS && !isHighAccuracy) {
-          setIsHighAccuracy(true);
-          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-        }
-      }
-    }
+    if (!location) return;
+    AlarmService.processPositions([location.coords]).catch((e) => logger.log('Erro ao checar proximidade:', e));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [location, destinations, triggeredAlarms]);
+  }, [destinations, location === null]);
 
   useEffect(() => {
     const interval = setInterval(() => {
@@ -251,8 +224,6 @@ export function useDestinations(
             try {
               StorageService.updateIsActive(dest.id, 1);
               activatedAny = true;
-
-              setTriggeredAlarms((prev) => prev.filter((alarmId) => alarmId !== dest.id));
 
               Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
               Alert.alert(

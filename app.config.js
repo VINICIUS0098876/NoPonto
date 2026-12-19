@@ -38,6 +38,7 @@ export default {
     },
     "plugins": [
       "@react-native-community/datetimepicker",
+      "@maplibre/maplibre-react-native",
       [
         "expo-location",
         {

@@ -5,10 +5,11 @@ import { useThemeMode } from '../hooks/useThemeMode';
 import { radii, spacing } from '../theme/tokens';
 import IconButton from './IconButton';
 import { logger } from '../utils/logger';
+import { getGeocodingUrl } from '../config/mapConfig';
 
-const MAP_TILES_API_KEY = process.env.EXPO_PUBLIC_MAP_TILES_API_KEY ?? '';
 const DEBOUNCE_MS = 500;
 const MIN_QUERY_LENGTH = 3;
+const RESULT_LIMIT = 6;
 
 export interface AddressSearchResult {
   label: string;
@@ -58,6 +59,14 @@ export default function AddressSearchModal({ visible, onDismiss, onSelectResult 
       return;
     }
 
+    const url = getGeocodingUrl(trimmed, RESULT_LIMIT);
+    if (!url) {
+      setResults([]);
+      setIsLoading(false);
+      setErrorMessage('Busca de endereços indisponível no momento.');
+      return;
+    }
+
     setIsLoading(true);
     setErrorMessage(null);
 
@@ -67,7 +76,6 @@ export default function AddressSearchModal({ visible, onDismiss, onSelectResult 
 
       (async () => {
         try {
-          const url = `https://api.maptiler.com/geocoding/${encodeURIComponent(trimmed)}.json?key=${MAP_TILES_API_KEY}&limit=6&language=pt`;
           const response = await fetch(url, { signal: controller.signal });
           if (!response.ok) throw new Error(`HTTP ${response.status}`);
           const data = await response.json();
@@ -83,7 +91,7 @@ export default function AddressSearchModal({ visible, onDismiss, onSelectResult 
           setErrorMessage(parsed.length === 0 ? 'Nenhum endereço encontrado.' : null);
         } catch (error) {
           if ((error as Error).name === 'AbortError') return;
-          logger.warn('AddressSearchModal: falha na busca de endereço', error);
+          logger.warn('AddressSearchModal: falha na busca de endereço', (error as Error).message);
           setResults([]);
           setErrorMessage('Não foi possível buscar agora. Tente de novo.');
         } finally {

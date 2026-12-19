@@ -40,7 +40,7 @@ Quem depende de ônibus, metrô ou trem em trajetos longos — especialmente à 
 ## Funcionalidades principais
 
 - **Monitoramento contínuo em segundo plano** via `expo-task-manager` e serviço de primeiro plano (foreground service) no Android — continua funcionando com o app minimizado ou a tela bloqueada.
-- **Mapa interativo** com tema claro/escuro automático (baseado no horário) ou manual, renderizado via WebView com Leaflet e tiles do MapTiler.
+- **Mapa vetorial nativo** com MapLibre e estilos do MapTiler (`streets-v2` / `streets-v2-dark`), tema claro/escuro automático (baseado no horário) ou manual, e ponto de localização nativo com movimento suave.
 - **Busca de endereços** com debounce e seleção rápida tocando diretamente no mapa.
 - **Alarmes configuráveis:** raio de alerta personalizável (chips rápidos de 300–1000m ou slider customizado, validado no intervalo de 100–5000m), som, vibração, toque personalizado e agendamento inteligente por dias da semana e horário.
 - **Armazenamento 100% local e offline-first** com `expo-sqlite` — o app funciona sem conexão, exceto para carregar os tiles do mapa e a busca de endereços.
@@ -53,6 +53,7 @@ O código é organizado separando a camada visual da lógica de negócio e dos s
 src/
 ├── theme/        # Tokens de design (cores, espaçamento, raios) para os modos claro e escuro
 ├── hooks/        # Estado e efeitos desacoplados da UI (GPS, destinos, tema)
+├── config/       # Configuração do mapa (estilos e geocoding do MapTiler)
 ├── components/   # Camada de apresentação (mapa, modais, cards, telas de estado)
 ├── services/     # Integrações de baixo nível (SQLite, geolocalização, notificações, alarme)
 └── utils/        # Validação de entrada, logging e cálculo de distância
@@ -63,7 +64,7 @@ Decisões de confiabilidade e segurança:
 - **Desacoplamento entre UI e background:** a lógica de `TaskManager`, `AlarmService` e `NotificationService` roda isolada nos `services/`, consumida pelos hooks (`useGpsStatus`, `useDestinations`) sem acoplamento direto com os componentes visuais.
 - **Queries SQLite 100% parametrizadas** em `StorageService.ts` — nenhuma interpolação de string nas queries.
 - **Sanitização de entrada** (`utils/validation.ts`) aplicada em todo dado externo: título, raio, coordenadas e links de compartilhamento (deep link).
-- **Hardening da WebView** usada pelo mapa: `originWhitelist` restrito, `allowFileAccess` e `allowUniversalAccessFromFileURLs` desabilitados, `mixedContentMode="never"` e `javaScriptCanOpenWindowsAutomatically={false}`, reduzindo a superfície de ataque a XSS.
+- **Mapa nativo sem WebView:** a renderização via MapLibre elimina a ponte JS↔HTML e a superfície de XSS do mapa anterior; a chave do MapTiler é lida num único módulo (`config/mapConfig.ts`), nunca hardcoded, com fallback amigável quando ausente.
 - **Logs silenciados em produção:** `utils/logger.ts` só emite saída quando `__DEV__` é verdadeiro.
 - **`allowBackup: false`** no manifesto Android, impedindo a extração do banco local via backup não criptografado do sistema.
 

@@ -1,8 +1,6 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { StyleSheet, Text, View, ActivityIndicator, Alert } from 'react-native';
-import * as Location from 'expo-location';
-import * as TaskManager from 'expo-task-manager';
 import * as Haptics from 'expo-haptics';
 import * as DocumentPicker from 'expo-document-picker';
 
@@ -16,10 +14,7 @@ import PermissionPrimer from './src/components/PermissionPrimer';
 import AlarmScreen from './src/components/AlarmScreen';
 import LocationBlockedScreen from './src/components/LocationBlockedScreen';
 import SatelliteSearchScreen from './src/components/SatelliteSearchScreen';
-import { Destination } from './src/types';
-import * as StorageService from './src/services/StorageService';
-import { LOCATION_TASK_NAME } from './src/services/GeolocationService';
-import * as AlarmService from './src/services/AlarmService';
+import { Destination, LatLng } from './src/types';
 import { logger } from './src/utils/logger';
 import { ThemeModeProvider, useThemeMode } from './src/hooks/useThemeMode';
 import { useGpsStatus } from './src/hooks/useGpsStatus';
@@ -30,29 +25,6 @@ import { spacing } from './src/theme/tokens';
 // no mapa antes de salvar — o raio de verdade é escolhido dentro do
 // DestinationFormModal e só é aplicado quando o destino é salvo.
 const DEFAULT_PREVIEW_RADIUS_METERS = 500;
-
-TaskManager.defineTask(LOCATION_TASK_NAME, async ({ data, error }) => {
-  if (error) return;
-
-  const locations = (data as { locations?: Location.LocationObject[] } | undefined)?.locations;
-  const point = locations?.[0];
-  if (!point) return;
-
-  try {
-    const destinations = StorageService.getAllDestinations();
-    const { hits } = AlarmService.checkProximity(
-      { latitude: point.coords.latitude, longitude: point.coords.longitude },
-      destinations,
-      []
-    );
-
-    for (const hit of hits) {
-      await AlarmService.triggerAlarm(hit.destination, 'background');
-    }
-  } catch (e) {
-    console.log('Erro na task de background:', e);
-  }
-});
 
 export default function App() {
   return (
@@ -66,19 +38,20 @@ function AppContent() {
   const { isNightTime, mode, colors, toggleMode } = useThemeMode();
 
   const {
-    location, isHighAccuracy, setIsHighAccuracy, gpsServicesEnabled, foregroundPermissionDenied,
+    location, gpsServicesEnabled, foregroundPermissionDenied,
     satelliteTimeoutReached, showPermissionPrimer, isAppReady,
     finishAppSetup, retryGpsCheck, skipSatelliteWait, retrySatelliteFix,
-    openLocationSettings, openAppSettings, updateForegroundNotificationText,
+    openLocationSettings, openAppSettings, setMonitoredTitle,
   } = useGpsStatus();
 
   const {
     destinations, activeAlarm, saveDestination, deleteDestination, toggleActive,
     shareLocation, stopAlarm, nearestActiveDestination,
-  } = useDestinations(location, isHighAccuracy, setIsHighAccuracy);
+  } = useDestinations(location);
 
   const [customAudioUri, setCustomAudioUri] = useState<string | null>(null);
-  const [selectedLocation, setSelectedLocation] = useState<{ latitude: number, longitude: number } | null>(null);
+  const [selectedLocation, setSelectedLocation] = useState<LatLng | null>(null);
+  const [initialMapCenter, setInitialMapCenter] = useState<LatLng | null>(null);
   const [isSheetExpanded, setIsSheetExpanded] = useState(false);
   const [isFormModalVisible, setIsFormModalVisible] = useState(false);
   const [formMode, setFormMode] = useState<'create' | 'edit'>('create');
@@ -96,25 +69,31 @@ function AppContent() {
     }
   }, [location, selectedLocation]);
 
-  // Deriva primitivos estáveis (id/título) em vez de usar o objeto
-  // `nearestActiveDestination` inteiro como dependência — ele é recalculado a
-  // cada atualização de GPS (a distância muda), o que reiniciaria a notificação
-  // de monitoramento a cada tick de localização.
-  const nearestActiveDestinationId = nearestActiveDestination?.destination.id ?? null;
-  const nearestActiveDestinationTitle = nearestActiveDestination?.destination.title ?? null;
+  // Centro inicial do mapa fixado na primeira posição conhecida — a partir daí o
+  // MapPicker não depende mais da posição a cada tick de GPS (o ponto do usuário é
+  // desenhado nativamente), evitando re-render do mapa a cada segundo.
+  useEffect(() => {
+    if (location && !initialMapCenter) {
+      setInitialMapCenter({ latitude: location.coords.latitude, longitude: location.coords.longitude });
+    }
+  }, [location, initialMapCenter]);
+
+  // Título (primitivo estável) do que está sendo monitorado. Inclui o alarme tocando, pra o
+  // foreground service não ser desligado antes de o usuário desligar o alarme.
+  const monitoredTitle =
+    activeAlarm?.title ??
+    nearestActiveDestination?.destination.title ??
+    destinations.find((dest) => dest.is_active === 1)?.title ??
+    null;
 
   useEffect(() => {
-    if (nearestActiveDestinationId !== null && nearestActiveDestinationTitle) {
-      updateForegroundNotificationText('Monitoramento de Viagem', `Acompanhando trajeto até ${nearestActiveDestinationTitle}`);
-    } else {
-      updateForegroundNotificationText('NoPonto', 'Pronto para monitorar seu destino');
-    }
-  }, [nearestActiveDestinationId, nearestActiveDestinationTitle, updateForegroundNotificationText]);
+    setMonitoredTitle(monitoredTitle);
+  }, [monitoredTitle, setMonitoredTitle]);
 
   const centerOnMe = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     if (location && mapRef.current) {
-      mapRef.current.centerOnMe({ latitude: location.coords.latitude, longitude: location.coords.longitude });
+      mapRef.current.centerOn({ latitude: location.coords.latitude, longitude: location.coords.longitude });
     }
   };
 
@@ -134,6 +113,12 @@ function AppContent() {
     setEditingDestination(null);
     setIsFormModalVisible(true);
   }, []);
+
+  const handleMapPress = useCallback((coords: LatLng) => {
+    setSelectedLocation(coords);
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    openCreateModal();
+  }, [openCreateModal]);
 
   const openEditModal = useCallback((dest: Destination) => {
     setFormMode('edit');
@@ -205,19 +190,14 @@ function AppContent() {
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
       <View style={styles.mapFill}>
-        {location ? (
+        {initialMapCenter ? (
           <MapPicker
             ref={mapRef}
-            isNightTime={isNightTime}
-            location={{ latitude: location.coords.latitude, longitude: location.coords.longitude }}
+            initialCenter={initialMapCenter}
             selectedLocation={selectedLocation}
             radius={DEFAULT_PREVIEW_RADIUS_METERS}
             destinations={destinations}
-            onPressMap={(coords) => {
-              setSelectedLocation(coords);
-              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-              openCreateModal();
-            }}
+            onPressMap={handleMapPress}
           />
         ) : (
           <SatelliteSearchScreen
@@ -285,7 +265,7 @@ function AppContent() {
         onSelectResult={(result) => {
           const coords = { latitude: result.latitude, longitude: result.longitude };
           setSelectedLocation(coords);
-          mapRef.current?.centerOnMe(coords);
+          mapRef.current?.centerOn(coords);
         }}
       />
 

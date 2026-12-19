@@ -1,3 +1,8 @@
+export interface LatLng {
+  latitude: number;
+  longitude: number;
+}
+
 export interface Destination {
   id: number;
   title: string;

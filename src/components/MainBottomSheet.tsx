@@ -3,13 +3,12 @@ import { View, Text, FlatList, StyleSheet, Animated, PanResponder, Dimensions, P
 import { Feather } from '@expo/vector-icons';
 import { Destination } from '../types';
 import { useThemeMode } from '../hooks/useThemeMode';
-import { radii, spacing } from '../theme/tokens';
+import { layout, radii, spacing } from '../theme/tokens';
 import DestinationCard from './DestinationCard';
 
 const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 const SHEET_HEIGHT = SCREEN_HEIGHT * 0.82;
-const COMPACT_VISIBLE_HEIGHT = 150;
-const COLLAPSED_TRANSLATE_Y = SHEET_HEIGHT - COMPACT_VISIBLE_HEIGHT;
+const COLLAPSED_TRANSLATE_Y = SHEET_HEIGHT - layout.sheetCollapsedHeight;
 const EXPANDED_TRANSLATE_Y = 0;
 const TAP_THRESHOLD_PX = 6;
 const FLING_VELOCITY_THRESHOLD = 0.3;

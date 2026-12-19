@@ -68,10 +68,15 @@ export const tabularNums: { fontVariant: 'tabular-nums'[] } = { fontVariant: ['t
 
 export const minHitArea = 48;
 
-// Cores dos marcadores do mapa (mapHtml.ts) — únicas nos dois modos, já que
-// só o estilo dos tiles muda entre claro/escuro (ver rnSetDarkMode).
+export const layout = {
+  // Altura visível do MainBottomSheet recolhido; o mapa usa pra posicionar a
+  // atribuição do MapTiler acima do painel.
+  sheetCollapsedHeight: 150,
+};
+
+// Cores dos destinos desenhados no mapa — únicas nos dois modos, já que só o
+// estilo vetorial do MapTiler muda entre claro/escuro.
 export const mapMarkerColors = {
-  user: darkColors.primary,
   selected: darkColors.warning,
   active: darkColors.active,
   inactive: '#94A3B8',
