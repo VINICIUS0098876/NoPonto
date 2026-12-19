@@ -13,6 +13,9 @@ import { getDistanceInMeters } from '../utils/distance';
 import { logger } from '../utils/logger';
 
 const SCHEDULE_CHECK_INTERVAL_MS = 30000;
+// Página (docs/share) que abre o app pelo deep link. Os dados vão depois do "#" pra as
+// coordenadas não serem enviadas ao servidor que hospeda a página.
+const SHARE_PAGE_URL = 'https://vinicius0098876.github.io/NoPonto/docs/share/';
 
 export interface NearestActiveDestination {
   destination: Destination;
@@ -118,8 +121,8 @@ export function useDestinations(location: Location.LocationObject | null): UseDe
     }
     const safeTitle = sanitizeTitle(dest.title);
     const safeRadius = clampRadius(dest.radius_meters);
-    const link = `https://vinicius0098876.github.io/BusAlert/?title=${encodeURIComponent(safeTitle)}&lat=${dest.latitude}&lng=${dest.longitude}&radius=${safeRadius}`;
-    const message = `📍 Salva esse ponto no seu Alarme de Ônibus:\n\n${link}`;
+    const link = `${SHARE_PAGE_URL}#title=${encodeURIComponent(safeTitle)}&lat=${dest.latitude}&lng=${dest.longitude}&radius=${safeRadius}`;
+    const message = `📍 Salve este destino no seu NoPonto:\n\n${link}`;
     Linking.openURL(`whatsapp://send?text=${encodeURIComponent(message)}`).catch(() => Alert.alert("Aviso", "Ocorreu um erro ao tentar abrir o WhatsApp."));
   }, []);
 
