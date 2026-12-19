@@ -13,7 +13,8 @@ const EXPANDED_TRANSLATE_Y = 0;
 const TAP_THRESHOLD_PX = 6;
 const FLING_VELOCITY_THRESHOLD = 0.3;
 const ANIMATION_DURATION = 280;
-const FEEDBACK_EMAIL_URL = 'mailto:viniciusg.r2303@gmail.com?subject=Feedback%20NoPonto%20Beta';
+const FEEDBACK_EMAIL = 'viniciusg.r2303@gmail.com';
+const FEEDBACK_EMAIL_URL = `mailto:${FEEDBACK_EMAIL}?subject=Feedback%20NoPonto%20Beta`;
 // Aproximação da safe area sem depender de react-native-safe-area-context (que exigiria
 // instalar um módulo nativo novo e gerar outro dev-client): folga fixa pro indicador de
 // home do iOS e pra barra de navegação por gestos do Android.
@@ -112,15 +113,12 @@ const MainBottomSheet = forwardRef<MainBottomSheetHandle, MainBottomSheetProps>(
   const hasDestinations = destinations.length > 0;
 
   const handleSendFeedback = useCallback(async () => {
+    // Sem canOpenURL: desde o Android 11 ele responde "não" mesmo com um app de e-mail
+    // instalado, a menos que o manifesto declare a consulta.
     try {
-      const supported = await Linking.canOpenURL(FEEDBACK_EMAIL_URL);
-      if (!supported) {
-        Alert.alert("Nenhum app de e-mail", "Não encontramos um aplicativo de e-mail configurado neste aparelho.");
-        return;
-      }
       await Linking.openURL(FEEDBACK_EMAIL_URL);
-    } catch (e) {
-      Alert.alert("Aviso", "Não foi possível abrir o aplicativo de e-mail.");
+    } catch {
+      Alert.alert("Não foi possível abrir o e-mail", `Envie seu feedback para ${FEEDBACK_EMAIL}.`);
     }
   }, []);
 
