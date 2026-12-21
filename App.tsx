@@ -1,6 +1,7 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
 import { StatusBar } from 'expo-status-bar';
-import { StyleSheet, Text, View, ActivityIndicator, Alert } from 'react-native';
+import { StyleSheet, Text, View, ActivityIndicator, Pressable } from 'react-native';
+import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import * as DocumentPicker from 'expo-document-picker';
 
@@ -21,7 +22,7 @@ import { useGpsStatus } from './src/hooks/useGpsStatus';
 import { useDestinations } from './src/hooks/useDestinations';
 import { useBatteryExemption } from './src/hooks/useBatteryExemption';
 import { parseSchedule } from './src/services/ScheduleService';
-import { spacing } from './src/theme/tokens';
+import { radii, spacing } from './src/theme/tokens';
 
 // Raio usado só pra pré-visualização do círculo ao redor do ponto selecionado
 // no mapa antes de salvar — o raio de verdade é escolhido dentro do
@@ -51,7 +52,8 @@ function AppContent() {
     shareLocation, stopAlarm, nearestActiveDestination,
   } = useDestinations(location);
 
-  const [customAudioUri, setCustomAudioUri] = useState<string | null>(null);
+  // Ponto escolhido explicitamente (toque no mapa ou busca). Nunca é preenchido com o GPS:
+  // salvar um destino onde você já está faria o alarme tocar na hora.
   const [selectedLocation, setSelectedLocation] = useState<LatLng | null>(null);
   const [initialMapCenter, setInitialMapCenter] = useState<LatLng | null>(null);
   const [isSheetExpanded, setIsSheetExpanded] = useState(false);
@@ -59,17 +61,10 @@ function AppContent() {
   const [formMode, setFormMode] = useState<'create' | 'edit'>('create');
   const [editingDestination, setEditingDestination] = useState<Destination | null>(null);
   const [isSearchModalVisible, setIsSearchModalVisible] = useState(false);
+  const [isPickingLocation, setIsPickingLocation] = useState(false);
 
   const mapRef = useRef<MapPickerHandle>(null);
   const sheetRef = useRef<MainBottomSheetHandle>(null);
-
-  // Preenche o ponto selecionado com a primeira localização disponível, caso o
-  // usuário ainda não tenha escolhido nenhum local manualmente.
-  useEffect(() => {
-    if (location && !selectedLocation) {
-      setSelectedLocation({ latitude: location.coords.latitude, longitude: location.coords.longitude });
-    }
-  }, [location, selectedLocation]);
 
   // Centro inicial do mapa fixado na primeira posição conhecida — a partir daí o
   // MapPicker não depende mais da posição a cada tick de GPS (o ponto do usuário é
@@ -109,27 +104,36 @@ function AppContent() {
     }
   };
 
-  const handlePickCustomAudio = useCallback(async () => {
+  const handlePickCustomAudio = useCallback(async (): Promise<string | null> => {
     try {
       const result = await DocumentPicker.getDocumentAsync({ type: 'audio/*' });
       if (!result.canceled && result.assets.length > 0) {
-        setCustomAudioUri(result.assets[0].uri);
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-        Alert.alert("Sucesso", "Áudio personalizado selecionado com sucesso!");
+        return result.assets[0].uri;
       }
     } catch (error) { logger.log("Erro ao escolher áudio", error); }
+    return null;
   }, []);
 
-  const openCreateModal = useCallback(() => {
+  // O formulário de criação só abre com um ponto escolhido.
+  const openCreateModal = useCallback((coords: LatLng) => {
+    setIsPickingLocation(false);
+    setSelectedLocation(coords);
     setFormMode('create');
     setEditingDestination(null);
     setIsFormModalVisible(true);
   }, []);
 
-  const handleMapPress = useCallback((coords: LatLng) => {
-    setSelectedLocation(coords);
+  // "Criar Novo Alarme": recolhe o painel e pede pra escolher o ponto no mapa ou na busca.
+  const handleAddPress = useCallback(() => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    openCreateModal();
+    setIsSheetExpanded(false);
+    setIsPickingLocation(true);
+  }, []);
+
+  const handleMapPress = useCallback((coords: LatLng) => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    openCreateModal(coords);
   }, [openCreateModal]);
 
   const openEditModal = useCallback((dest: Destination) => {
@@ -142,7 +146,7 @@ function AppContent() {
     const saved = saveDestination(values, editingId);
     if (saved) {
       setIsFormModalVisible(false);
-      setCustomAudioUri(null);
+      if (editingId === undefined) setSelectedLocation(null);
     }
   }, [saveDestination]);
 
@@ -226,6 +230,20 @@ function AppContent() {
           {isBatteryRestricted && needsBackground && (
             <StatusPill state="warning" label="Bateria restrita • Toque para liberar" onPress={requestExemption} />
           )}
+          {isPickingLocation && (
+            <View style={[styles.pickHint, { backgroundColor: colors.primary }]}>
+              <Feather name="map-pin" size={16} color="#FFFFFF" />
+              <Text style={styles.pickHintText}>Toque no mapa ou busque o endereço do destino</Text>
+              <Pressable
+                onPress={() => setIsPickingLocation(false)}
+                hitSlop={12}
+                accessibilityRole="button"
+                accessibilityLabel="Cancelar escolha do local"
+              >
+                <Feather name="x" size={18} color="#FFFFFF" />
+              </Pressable>
+            </View>
+          )}
         </View>
       </View>
 
@@ -256,7 +274,7 @@ function AppContent() {
         destinations={destinations}
         expanded={isSheetExpanded}
         onExpandedChange={setIsSheetExpanded}
-        onAddPress={openCreateModal}
+        onAddPress={handleAddPress}
         onEdit={openEditModal}
         onDelete={deleteDestination}
         onToggleActive={toggleActive}
@@ -268,7 +286,7 @@ function AppContent() {
         mode={formMode}
         initialCoords={selectedLocation}
         initialValues={editingDestination}
-        customAudioUri={customAudioUri}
+        userCoords={location ? { latitude: location.coords.latitude, longitude: location.coords.longitude } : null}
         onPickCustomAudio={handlePickCustomAudio}
         onDismiss={() => setIsFormModalVisible(false)}
         onSave={handleSaveDestination}
@@ -279,8 +297,8 @@ function AppContent() {
         onDismiss={() => setIsSearchModalVisible(false)}
         onSelectResult={(result) => {
           const coords = { latitude: result.latitude, longitude: result.longitude };
-          setSelectedLocation(coords);
           mapRef.current?.centerOn(coords);
+          openCreateModal(coords);
         }}
       />
 
@@ -294,5 +312,7 @@ const styles = StyleSheet.create({
   mapFill: { ...StyleSheet.absoluteFillObject },
   topBar: { position: 'absolute', top: 50, left: spacing.lg, right: 64, flexDirection: 'row', alignItems: 'center' },
   pillWrapper: { flex: 1, alignItems: 'flex-start', gap: spacing.sm },
+  pickHint: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.sm, paddingHorizontal: spacing.md, borderRadius: radii.pill, maxWidth: '100%' },
+  pickHintText: { color: '#FFFFFF', fontWeight: '600', fontSize: 13, flexShrink: 1 },
   rightColumn: { position: 'absolute', top: 50, right: spacing.lg, alignItems: 'center', gap: spacing.md },
 });

@@ -56,9 +56,10 @@ export interface NewDestinationInput {
   scheduleTime: string | null;
 }
 
-export function insertDestination(input: NewDestinationInput) {
-  db.runSync(
-    'INSERT INTO destinations (title, latitude, longitude, radius_meters, sound_enabled, vibration_enabled, is_active, contact_phone, contact_message, custom_audio_uri, schedule_days, schedule_time) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?)',
+// Devolve o id do destino criado.
+export function insertDestination(input: NewDestinationInput, isActive: 0 | 1): number {
+  const result = db.runSync(
+    'INSERT INTO destinations (title, latitude, longitude, radius_meters, sound_enabled, vibration_enabled, is_active, contact_phone, contact_message, custom_audio_uri, schedule_days, schedule_time) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
     [
       input.title,
       input.latitude,
@@ -66,6 +67,7 @@ export function insertDestination(input: NewDestinationInput) {
       input.radiusMeters,
       input.soundEnabled ? 1 : 0,
       input.vibrationEnabled ? 1 : 0,
+      isActive,
       input.contactPhone,
       input.contactMessage,
       input.customAudioUri,
@@ -73,11 +75,13 @@ export function insertDestination(input: NewDestinationInput) {
       input.scheduleTime,
     ]
   );
+  return result.lastInsertRowId;
 }
 
+// Destino recebido por link entra desligado: quem recebe decide quando usar.
 export function insertSharedDestination(title: string, latitude: number, longitude: number, radiusMeters: number) {
   db.runSync(
-    'INSERT INTO destinations (title, latitude, longitude, radius_meters, sound_enabled, vibration_enabled, is_active) VALUES (?, ?, ?, ?, 1, 1, 1)',
+    'INSERT INTO destinations (title, latitude, longitude, radius_meters, sound_enabled, vibration_enabled, is_active) VALUES (?, ?, ?, ?, 1, 1, 0)',
     [title, latitude, longitude, radiusMeters]
   );
 }

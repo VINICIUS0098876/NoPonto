@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, AppState, Linking } from 'react-native';
 import * as Location from 'expo-location';
 import * as Haptics from 'expo-haptics';
@@ -64,6 +64,14 @@ export function useDestinations(location: Location.LocationObject | null): UseDe
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Ref pra o save ler a posição mais recente sem ser recriado a cada sinal de GPS.
+  const locationRef = useRef(location);
+  locationRef.current = location;
+
+  // Regras de ativação ao salvar:
+  // - sem agendamento: entra ligado;
+  // - com agendamento: entra desligado e liga sozinho no próximo horário;
+  // - se você já está dentro do raio: entra (ou fica) desligado, pra não tocar na hora.
   const saveDestination = useCallback((input: SaveDestinationInput, editingId?: number): boolean => {
     try {
       const sanitizedInput = {
@@ -71,18 +79,47 @@ export function useDestinations(location: Location.LocationObject | null): UseDe
         title: sanitizeTitle(input.title),
         radiusMeters: clampRadius(input.radiusMeters),
       };
+      const isScheduled = ScheduleService.parseSchedule({
+        schedule_days: sanitizedInput.scheduleDaysCsv,
+        schedule_time: sanitizedInput.scheduleTime,
+      }) !== null;
+      const current = locationRef.current;
+      const userInsideRadius = current !== null && getDistanceInMeters(
+        current.coords.latitude, current.coords.longitude, sanitizedInput.latitude, sanitizedInput.longitude
+      ) <= sanitizedInput.radiusMeters;
 
+      let savedInactiveBecauseInside = false;
       if (editingId) {
+        const wasActive = StorageService.getAllDestinations().find((dest) => dest.id === editingId)?.is_active === 1;
         StorageService.updateDestination({ ...sanitizedInput, id: editingId });
         ScheduleService.markScheduleHandled(editingId);
+        if (wasActive && userInsideRadius) {
+          StorageService.updateIsActive(editingId, 0);
+          savedInactiveBecauseInside = true;
+        }
       } else {
-        StorageService.insertDestination(sanitizedInput);
+        const id = StorageService.insertDestination(sanitizedInput, isScheduled || userInsideRadius ? 0 : 1);
+        // Marca já agora: se a primeira checagem só rodasse depois do horário, o alarme de hoje se perderia.
+        if (isScheduled) ScheduleService.markScheduleHandled(id);
+        savedInactiveBecauseInside = userInsideRadius && !isScheduled;
       }
 
       loadDestinations();
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      if (savedInactiveBecauseInside) {
+        Alert.alert(
+          "Você já está dentro do raio",
+          "O alarme foi salvo desligado para não tocar agora. Ligue pelo card quando for usar."
+        );
+      } else if (!editingId && isScheduled) {
+        Alert.alert(
+          "Alarme agendado",
+          `"${sanitizedInput.title}" fica desligado e liga sozinho nos dias escolhidos, às ${sanitizedInput.scheduleTime}.`
+        );
+      }
       return true;
     } catch (error) {
+      logger.log("Erro ao salvar destino:", error);
       Alert.alert("Erro ao Salvar", "Não foi possível salvar o ponto.");
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
       return false;
@@ -175,7 +212,7 @@ export function useDestinations(location: Location.LocationObject | null): UseDe
           if (sharedLat !== 0 && isValidCoordinate(sharedLat, sharedLng)) {
             Alert.alert(
               "Novo Ponto Recebido!",
-              `Deseja salvar o alarme para "${sharedTitle}"?`,
+              `Deseja salvar "${sharedTitle}"? Ele fica desligado até você ligar pelo card.`,
               [
                 { text: "Cancelar", style: "cancel" },
                 { text: "Salvar", onPress: () => {
