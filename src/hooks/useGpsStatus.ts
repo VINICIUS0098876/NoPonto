@@ -7,7 +7,6 @@ import * as AlarmService from '../services/AlarmService';
 import * as ScheduleService from '../services/ScheduleService';
 import { logger } from '../utils/logger';
 
-const FALLBACK_LOCATION = { coords: { latitude: -23.5225, longitude: -46.8354 } } as Location.LocationObject;
 const SATELLITE_TIMEOUT_MS = 18000;
 
 // alarm: há alarme ativo ou tocando. schedule: só esperando o horário de um agendamento.
@@ -18,6 +17,11 @@ export interface UseGpsStatusResult {
   gpsServicesEnabled: boolean;
   foregroundPermissionDenied: boolean;
   satelliteTimeoutReached: boolean;
+  // O usuário abriu o mapa sem esperar o GPS. Nenhuma posição é inventada: location segue null.
+  satelliteWaitSkipped: boolean;
+  // Permissão concedida só como "Aproximada": o alarme não consegue disparar.
+  isApproximateLocation: boolean;
+  requestPreciseLocation: () => void;
   showPermissionPrimer: boolean;
   isAppReady: boolean;
   finishAppSetup: () => Promise<void>;
@@ -29,12 +33,18 @@ export interface UseGpsStatusResult {
   setMonitoring: (mode: MonitoringMode | null, description: string) => void;
 }
 
+function isApproximate(response: Location.LocationPermissionResponse): boolean {
+  return response.status === 'granted' && response.android?.accuracy === 'coarse';
+}
+
 export function useGpsStatus(): UseGpsStatusResult {
   const [isAppReady, setIsAppReady] = useState(false);
   const [showPermissionPrimer, setShowPermissionPrimer] = useState(false);
   const [gpsServicesEnabled, setGpsServicesEnabled] = useState(true);
   const [foregroundPermissionDenied, setForegroundPermissionDenied] = useState(false);
   const [satelliteTimeoutReached, setSatelliteTimeoutReached] = useState(false);
+  const [satelliteWaitSkipped, setSatelliteWaitSkipped] = useState(false);
+  const [isApproximateLocation, setIsApproximateLocation] = useState(false);
   const [location, setLocation] = useState<Location.LocationObject | null>(null);
   const [isAppActive, setIsAppActive] = useState(AppState.currentState === 'active');
   const [monitoringMode, setMonitoringMode] = useState<MonitoringMode | null>(null);
@@ -62,8 +72,10 @@ export function useGpsStatus(): UseGpsStatusResult {
         return;
       }
 
-      const { status: fgStatus } = await GeolocationService.requestForegroundPermission();
+      const fgResponse = await GeolocationService.requestForegroundPermission();
+      const fgStatus = fgResponse.status;
       setForegroundPermissionDenied(fgStatus !== 'granted');
+      setIsApproximateLocation(isApproximate(fgResponse));
 
       if (fgStatus === 'granted') {
         const { status: bgStatus } = await GeolocationService.requestBackgroundPermission();
@@ -95,8 +107,36 @@ export function useGpsStatus(): UseGpsStatusResult {
   }, [finishAppSetup]);
 
   const skipSatelliteWait = useCallback(() => {
-    setLocation(FALLBACK_LOCATION);
-    setIsAppReady(true);
+    setSatelliteWaitSkipped(true);
+  }, []);
+
+  // No Android 12+, pedir de novo mostra a opção de trocar "Aproximada" por "Precisa". Se o
+  // sistema não mostrar (o usuário já recusou antes), só resta o app de Ajustes.
+  const requestPreciseLocation = useCallback(() => {
+    Alert.alert(
+      "Localização aproximada",
+      "Com a localização aproximada, o erro é de quilômetros e o alarme não consegue saber quando você chega. Permita a localização precisa.",
+      [
+        { text: "Agora não", style: "cancel" },
+        { text: "Permitir precisa", onPress: async () => {
+          try {
+            const response = await GeolocationService.requestForegroundPermission();
+            const stillApproximate = isApproximate(response);
+            setIsApproximateLocation(stillApproximate);
+            if (stillApproximate) {
+              Alert.alert(
+                "Ative a localização precisa",
+                "Em Ajustes > Permissões > Localização, ligue \"Usar localização precisa\".",
+                [
+                  { text: "Cancelar", style: "cancel" },
+                  { text: "Abrir Ajustes", onPress: () => Linking.openSettings() },
+                ]
+              );
+            }
+          } catch (e) { logger.log('Erro ao pedir localização precisa:', e); }
+        }},
+      ]
+    );
   }, []);
 
   const retrySatelliteFix = useCallback(async () => {
@@ -169,6 +209,12 @@ export function useGpsStatus(): UseGpsStatusResult {
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (nextState) => {
       setIsAppActive(nextState === 'active');
+      // O usuário pode ter trocado a precisão nos Ajustes.
+      if (nextState === 'active') {
+        GeolocationService.getForegroundPermissionStatus()
+          .then((response) => setIsApproximateLocation(isApproximate(response)))
+          .catch(() => undefined);
+      }
     });
     return () => subscription.remove();
   }, []);
@@ -182,7 +228,7 @@ export function useGpsStatus(): UseGpsStatusResult {
           watcher.setProfile('precise').catch((e) => logger.log('Erro ao aumentar a precisão:', e));
         }
       } catch (e) { logger.log('Erro ao checar agendamentos:', e); }
-      AlarmService.processPositions([newLocation.coords]).catch((e) => logger.log('Erro ao checar proximidade:', e));
+      AlarmService.processPositions([newLocation]).catch((e) => logger.log('Erro ao checar proximidade:', e));
     });
     watcherRef.current = watcher;
     return () => {
@@ -226,6 +272,9 @@ export function useGpsStatus(): UseGpsStatusResult {
     gpsServicesEnabled,
     foregroundPermissionDenied,
     satelliteTimeoutReached,
+    satelliteWaitSkipped,
+    isApproximateLocation,
+    requestPreciseLocation,
     showPermissionPrimer,
     isAppReady,
     finishAppSetup,

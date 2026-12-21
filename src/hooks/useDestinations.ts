@@ -11,6 +11,7 @@ import * as ScheduleService from '../services/ScheduleService';
 import { sanitizeTitle, clampRadius, isValidCoordinate } from '../utils/validation';
 import { getDistanceInMeters } from '../utils/distance';
 import { logger } from '../utils/logger';
+import { isCurrentPosition } from '../utils/positionQuality';
 
 const SCHEDULE_CHECK_INTERVAL_MS = 30000;
 // Página (docs/share) que abre o app pelo deep link. Os dados vão depois do "#" pra as
@@ -68,6 +69,14 @@ export function useDestinations(location: Location.LocationObject | null): UseDe
   const locationRef = useRef(location);
   locationRef.current = location;
 
+  // Você está dentro do raio agora? Só com posição precisa e recente; sem ela, não dá pra
+  // afirmar, e o alarme segue a regra normal.
+  const isUserInsideRadius = useCallback((latitude: number, longitude: number, radiusMeters: number): boolean => {
+    const current = locationRef.current;
+    if (!isCurrentPosition(current)) return false;
+    return getDistanceInMeters(current.coords.latitude, current.coords.longitude, latitude, longitude) <= radiusMeters;
+  }, []);
+
   // Regras de ativação ao salvar:
   // - sem agendamento: entra ligado;
   // - com agendamento: entra desligado e liga sozinho no próximo horário;
@@ -83,10 +92,7 @@ export function useDestinations(location: Location.LocationObject | null): UseDe
         schedule_days: sanitizedInput.scheduleDaysCsv,
         schedule_time: sanitizedInput.scheduleTime,
       }) !== null;
-      const current = locationRef.current;
-      const userInsideRadius = current !== null && getDistanceInMeters(
-        current.coords.latitude, current.coords.longitude, sanitizedInput.latitude, sanitizedInput.longitude
-      ) <= sanitizedInput.radiusMeters;
+      const userInsideRadius = isUserInsideRadius(sanitizedInput.latitude, sanitizedInput.longitude, sanitizedInput.radiusMeters);
 
       let savedInactiveBecauseInside = false;
       if (editingId) {
@@ -124,7 +130,7 @@ export function useDestinations(location: Location.LocationObject | null): UseDe
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
       return false;
     }
-  }, [loadDestinations]);
+  }, [loadDestinations, isUserInsideRadius]);
 
   const deleteDestination = useCallback((id: number) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -145,10 +151,21 @@ export function useDestinations(location: Location.LocationObject | null): UseDe
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     const newStatus = currentStatus === 1 ? 0 : 1;
     try {
+      if (newStatus === 1) {
+        const destination = StorageService.getAllDestinations().find((dest) => dest.id === id);
+        if (destination && isUserInsideRadius(destination.latitude, destination.longitude, destination.radius_meters)) {
+          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+          Alert.alert(
+            "Você já está dentro do raio",
+            `Ligar "${destination.title}" agora faria o alarme tocar na hora. Ligue quando estiver a caminho.`
+          );
+          return;
+        }
+      }
       StorageService.updateIsActive(id, newStatus);
       loadDestinations();
-    } catch (error) {}
-  }, [loadDestinations]);
+    } catch (error) { logger.log("Erro ao ligar/desligar destino:", error); }
+  }, [loadDestinations, isUserInsideRadius]);
 
   const shareLocation = useCallback((dest: Destination) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -242,13 +259,6 @@ export function useDestinations(location: Location.LocationObject | null): UseDe
     setActiveAlarm(alarm);
     loadDestinations();
   }), [loadDestinations]);
-
-  // Cobre um destino salvo ou reativado já dentro do raio, sem esperar o próximo sinal de GPS.
-  useEffect(() => {
-    if (!location) return;
-    AlarmService.processPositions([location.coords]).catch((e) => logger.log('Erro ao checar proximidade:', e));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [destinations, location === null]);
 
   useEffect(() => ScheduleService.addActivationListener((titles) => {
     loadDestinations();

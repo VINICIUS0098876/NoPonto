@@ -30,10 +30,13 @@ export default function SatelliteSearchScreen({ timeoutReached, onRetry, onSkip 
         </>
       )}
 
-      <Pressable onPress={onSkip} style={[styles.button, { backgroundColor: colors.danger, marginTop: spacing.md }]}>
-        <Feather name="map" size={18} color="#FFFFFF" />
-        <Text style={styles.buttonText}>Pular e Abrir Mapa</Text>
+      <Pressable onPress={onSkip} style={[styles.button, styles.outlineButton, { borderColor: colors.primary, marginTop: spacing.md }]}>
+        <Feather name="map" size={18} color={colors.primary} />
+        <Text style={[styles.buttonText, { color: colors.primary }]}>Abrir mapa sem minha posição</Text>
       </Pressable>
+      <Text style={[styles.hint, { color: colors.textSecondary }]}>
+        Dá pra criar alarmes pela busca. O monitoramento começa quando o GPS encontrar sinal.
+      </Text>
     </View>
   );
 }
@@ -46,5 +49,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.sm,
     paddingHorizontal: spacing.lg, borderRadius: radii.input, marginTop: spacing.lg, minHeight: minHitArea,
   },
+  outlineButton: { backgroundColor: 'transparent', borderWidth: 1.5 },
   buttonText: { color: '#FFFFFF', fontWeight: 'bold', fontSize: 15 },
 });

@@ -1,6 +1,7 @@
 import { AppState, Vibration } from 'react-native';
 import { Audio, AVPlaybackSource } from 'expo-av';
-import { Destination, LatLng } from '../types';
+import { Destination } from '../types';
+import { PositionFix, isAccurate } from '../utils/positionQuality';
 import { getDistanceInMeters } from '../utils/distance';
 import { logger } from '../utils/logger';
 import * as StorageService from './StorageService';
@@ -42,21 +43,27 @@ export function addAlarmListener(listener: AlarmListener): () => void {
   };
 }
 
-function isInsideRadius(destination: Destination, positions: LatLng[]): boolean {
-  return positions.some(
-    ({ latitude, longitude }) =>
-      getDistanceInMeters(latitude, longitude, destination.latitude, destination.longitude) <= destination.radius_meters
+// Só conta posição medida depois de o alarme ser ligado: a última posição guardada pelo
+// Android pode ser de horas atrás, em outro lugar.
+function isInsideRadius(destination: Destination, fixes: PositionFix[]): boolean {
+  const activatedAt = StorageService.getActivatedAt(destination.id) ?? 0;
+  return fixes.some(
+    ({ coords, timestamp }) =>
+      timestamp >= activatedAt &&
+      getDistanceInMeters(coords.latitude, coords.longitude, destination.latitude, destination.longitude) <= destination.radius_meters
   );
 }
 
-// Ponto único de checagem, usado pela UI, pelo GPS direto e pela task de segundo plano. Lê
-// do banco e desativa o destino de forma síncrona, antes de qualquer await: se duas fontes
-// entregarem a mesma posição, só a primeira dispara o alarme.
-export async function processPositions(positions: LatLng[]): Promise<void> {
-  if (positions.length === 0) return;
+// Ponto único de checagem, usado pelo GPS direto e pela task de segundo plano. Descarta
+// leituras imprecisas (antena, localização aproximada). Lê do banco e desativa o destino de
+// forma síncrona, antes de qualquer await: se duas fontes entregarem a mesma posição, só a
+// primeira dispara o alarme.
+export async function processPositions(positions: PositionFix[]): Promise<void> {
+  const fixes = positions.filter(isAccurate);
+  if (fixes.length === 0) return;
 
   const hits = StorageService.getAllDestinations().filter(
-    (destination) => destination.is_active === 1 && isInsideRadius(destination, positions)
+    (destination) => destination.is_active === 1 && isInsideRadius(destination, fixes)
   );
   hits.forEach(({ id }) => StorageService.updateIsActive(id, 0));
 

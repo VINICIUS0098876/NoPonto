@@ -23,6 +23,8 @@ import { useDestinations } from './src/hooks/useDestinations';
 import { useBatteryExemption } from './src/hooks/useBatteryExemption';
 import { parseSchedule } from './src/services/ScheduleService';
 import { radii, spacing } from './src/theme/tokens';
+import { DEFAULT_MAP_CENTER } from './src/config/mapConfig';
+import { isAccurate, isCurrentPosition } from './src/utils/positionQuality';
 
 // Raio usado só pra pré-visualização do círculo ao redor do ponto selecionado
 // no mapa antes de salvar — o raio de verdade é escolhido dentro do
@@ -42,7 +44,8 @@ function AppContent() {
 
   const {
     location, gpsServicesEnabled, foregroundPermissionDenied,
-    satelliteTimeoutReached, showPermissionPrimer, isAppReady,
+    satelliteTimeoutReached, satelliteWaitSkipped, isApproximateLocation, requestPreciseLocation,
+    showPermissionPrimer, isAppReady,
     finishAppSetup, retryGpsCheck, skipSatelliteWait, retrySatelliteFix,
     openLocationSettings, openAppSettings, setMonitoring,
   } = useGpsStatus();
@@ -69,11 +72,15 @@ function AppContent() {
   // Centro inicial do mapa fixado na primeira posição conhecida — a partir daí o
   // MapPicker não depende mais da posição a cada tick de GPS (o ponto do usuário é
   // desenhado nativamente), evitando re-render do mapa a cada segundo.
+  // Sem posição e com "Abrir mapa sem minha posição", só o enquadramento usa um centro padrão.
   useEffect(() => {
-    if (location && !initialMapCenter) {
+    if (initialMapCenter) return;
+    if (location) {
       setInitialMapCenter({ latitude: location.coords.latitude, longitude: location.coords.longitude });
+    } else if (satelliteWaitSkipped) {
+      setInitialMapCenter(DEFAULT_MAP_CENTER);
     }
-  }, [location, initialMapCenter]);
+  }, [location, initialMapCenter, satelliteWaitSkipped]);
 
   // Título (primitivo estável) do que está sendo monitorado. Inclui o alarme tocando, pra o
   // foreground service não ser desligado antes de o usuário desligar o alarme.
@@ -95,6 +102,21 @@ function AppContent() {
   }, [monitoredTitle, scheduleDescription, setMonitoring]);
 
   const needsBackground = monitoredTitle !== null || scheduleDescription !== null;
+
+  // Aviso de GPS só quando há alarme ligado: é quando uma leitura ruim impede o disparo.
+  let gpsWarningLabel: string | null = null;
+  if (monitoredTitle !== null && !isApproximateLocation) {
+    if (!location) gpsWarningLabel = 'Aguardando sinal do GPS';
+    else if (!isAccurate(location)) {
+      const accuracy = location.coords.accuracy;
+      gpsWarningLabel = accuracy !== null
+        ? `GPS impreciso (±${Math.round(accuracy)} m) • aguardando sinal melhor`
+        : 'GPS impreciso • aguardando sinal melhor';
+    }
+  }
+  const currentUserCoords = isCurrentPosition(location)
+    ? { latitude: location.coords.latitude, longitude: location.coords.longitude }
+    : null;
   const { isBatteryRestricted, requestExemption } = useBatteryExemption(isAppReady && !activeAlarm && needsBackground);
 
   const centerOnMe = () => {
@@ -230,6 +252,10 @@ function AppContent() {
           {isBatteryRestricted && needsBackground && (
             <StatusPill state="warning" label="Bateria restrita • Toque para liberar" onPress={requestExemption} />
           )}
+          {isApproximateLocation && (
+            <StatusPill state="warning" label="Localização aproximada • Toque para corrigir" onPress={requestPreciseLocation} />
+          )}
+          {gpsWarningLabel !== null && <StatusPill state="warning" label={gpsWarningLabel} />}
           {isPickingLocation && (
             <View style={[styles.pickHint, { backgroundColor: colors.primary }]}>
               <Feather name="map-pin" size={16} color="#FFFFFF" />
@@ -286,7 +312,7 @@ function AppContent() {
         mode={formMode}
         initialCoords={selectedLocation}
         initialValues={editingDestination}
-        userCoords={location ? { latitude: location.coords.latitude, longitude: location.coords.longitude } : null}
+        userCoords={currentUserCoords}
         onPickCustomAudio={handlePickCustomAudio}
         onDismiss={() => setIsFormModalVisible(false)}
         onSave={handleSaveDestination}

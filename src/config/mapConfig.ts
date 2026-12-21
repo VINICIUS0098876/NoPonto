@@ -2,6 +2,10 @@ import type { ThemeMode } from '../theme/tokens';
 
 const MAPTILER_BASE_URL = 'https://api.maptiler.com';
 
+// Centro do mapa quando ele abre sem a sua posição (centro de São Paulo). Só enquadra o mapa:
+// nunca é usado como posição do usuário.
+export const DEFAULT_MAP_CENTER = { latitude: -23.5505, longitude: -46.6333 };
+
 const STYLE_ID_BY_MODE: Record<ThemeMode, string> = {
   light: 'streets-v2',
   dark: 'streets-v2-dark',

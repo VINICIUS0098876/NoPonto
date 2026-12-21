@@ -42,6 +42,23 @@ export function setSetting(key: string, value: string): void {
   db.runSync('INSERT OR REPLACE INTO app_settings (key, value) VALUES (?, ?)', [key, value]);
 }
 
+// Momento em que cada destino foi ligado. Posições medidas antes disso não disparam o alarme
+// (ex.: a última posição guardada pelo Android, ou um lote atrasado). Toda ativação passa por
+// insertDestination/updateIsActive, então o registro não depende de quem ligou.
+function activatedAtKey(destinationId: number): string {
+  return `activated_at_${destinationId}`;
+}
+
+// null para destinos ligados antes desta versão existir.
+export function getActivatedAt(destinationId: number): number | null {
+  const value = getSetting(activatedAtKey(destinationId));
+  return value === null ? null : Number(value);
+}
+
+function recordActivation(destinationId: number) {
+  setSetting(activatedAtKey(destinationId), String(Date.now()));
+}
+
 export interface NewDestinationInput {
   title: string;
   latitude: number;
@@ -75,7 +92,9 @@ export function insertDestination(input: NewDestinationInput, isActive: 0 | 1): 
       input.scheduleTime,
     ]
   );
-  return result.lastInsertRowId;
+  const id = result.lastInsertRowId;
+  if (isActive === 1) recordActivation(id);
+  return id;
 }
 
 // Destino recebido por link entra desligado: quem recebe decide quando usar.
@@ -88,6 +107,7 @@ export function insertSharedDestination(title: string, latitude: number, longitu
 
 export function updateIsActive(id: number, isActive: 0 | 1) {
   db.runSync('UPDATE destinations SET is_active = ? WHERE id = ?', [isActive, id]);
+  if (isActive === 1) recordActivation(id);
 }
 
 export interface UpdateDestinationInput extends NewDestinationInput {
@@ -116,4 +136,5 @@ export function updateDestination(input: UpdateDestinationInput) {
 
 export function deleteDestination(id: number) {
   db.runSync('DELETE FROM destinations WHERE id = ?', [id]);
+  db.runSync('DELETE FROM app_settings WHERE key IN (?, ?)', [activatedAtKey(id), `schedule_handled_${id}`]);
 }

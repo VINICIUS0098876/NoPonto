@@ -14,13 +14,12 @@ TaskManager.defineTask<{ locations?: LocationObject[] }>(LOCATION_TASK_NAME, asy
   }
 
   try {
-    const positions = (data?.locations ?? []).map(({ coords }) => coords);
-    const hasNewAlarm = ScheduleService.activateDueSchedules().length > 0;
+    ScheduleService.activateDueSchedules();
 
     // Com a tela apagada o Android entrega as posições em lote: todas precisam ser checadas,
-    // não só a primeira (que é a mais antiga). Já um alarme recém-ativado pelo horário só
-    // vale pra posição atual, não pras anteriores à ativação.
-    await AlarmService.processPositions(hasNewAlarm ? positions.slice(-1) : positions);
+    // não só a primeira (que é a mais antiga). As medidas antes de um alarme ser ligado (ex.:
+    // um agendamento que acabou de ativar) são descartadas pelo próprio processPositions.
+    await AlarmService.processPositions(data?.locations ?? []);
   } catch (e) {
     logger.warn('Erro ao processar localização em segundo plano:', (e as Error).message);
   }
