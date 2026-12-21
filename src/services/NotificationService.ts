@@ -175,14 +175,21 @@ function getAlarmPayload(response: Notifications.NotificationResponse): AlarmNot
 export function addNotificationResponseListener(callback: (data: AlarmNotificationPayload) => void) {
   return Notifications.addNotificationResponseReceivedListener((response) => {
     const payload = getAlarmPayload(response);
-    if (payload) callback(payload);
+    if (!payload) return;
+    // O toque também fica guardado como "último"; sem limpar, a tela de alarme voltaria a
+    // abrir quando a tela do app fosse recriada (ex.: depois de fechar nos recentes).
+    Notifications.clearLastNotificationResponse();
+    callback(payload);
   });
 }
 
 // Cobre o caso do app ter sido aberto a partir de um toque na notificação (cold start) —
 // addNotificationResponseListener sozinho não pega esse toque, porque o listener só é
 // registrado depois que o app já terminou de subir.
-export async function getLastNotificationResponseAsync(): Promise<AlarmNotificationPayload | null> {
-  const response = await Notifications.getLastNotificationResponseAsync();
-  return response ? getAlarmPayload(response) : null;
+// Consome o toque: depois de lido, é limpo, pra não reabrir um alarme já desligado.
+export function consumeLastNotificationResponse(): AlarmNotificationPayload | null {
+  const response = Notifications.getLastNotificationResponse();
+  const payload = response ? getAlarmPayload(response) : null;
+  if (payload) Notifications.clearLastNotificationResponse();
+  return payload;
 }

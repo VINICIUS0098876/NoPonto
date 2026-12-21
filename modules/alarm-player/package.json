@@ -1,0 +1,7 @@
+{
+  "name": "alarm-player",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Toca o alarme do NoPonto no volume de alarme do Android.",
+  "main": "index.ts"
+}

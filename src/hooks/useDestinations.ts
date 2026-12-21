@@ -196,9 +196,8 @@ export function useDestinations(location: Location.LocationObject | null): UseDe
     };
 
     // Cobre o app sendo aberto a partir de um toque na notificação com o processo já morto.
-    NotificationService.getLastNotificationResponseAsync().then((data) => {
-      if (data) openAlarmFromPayload(data);
-    });
+    const coldStartPayload = NotificationService.consumeLastNotificationResponse();
+    if (coldStartPayload) openAlarmFromPayload(coldStartPayload);
 
     // Cobre o toque na notificação com o app já rodando (foreground ou background).
     const subscription = NotificationService.addNotificationResponseListener(openAlarmFromPayload);

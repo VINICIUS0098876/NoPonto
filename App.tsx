@@ -21,6 +21,7 @@ import { ThemeModeProvider, useThemeMode } from './src/hooks/useThemeMode';
 import { useGpsStatus } from './src/hooks/useGpsStatus';
 import { useDestinations } from './src/hooks/useDestinations';
 import { useBatteryExemption } from './src/hooks/useBatteryExemption';
+import { useAlarmVolume } from './src/hooks/useAlarmVolume';
 import { parseSchedule } from './src/services/ScheduleService';
 import { radii, spacing } from './src/theme/tokens';
 import { DEFAULT_MAP_CENTER } from './src/config/mapConfig';
@@ -118,6 +119,7 @@ function AppContent() {
     ? { latitude: location.coords.latitude, longitude: location.coords.longitude }
     : null;
   const { isBatteryRestricted, requestExemption } = useBatteryExemption(isAppReady && !activeAlarm && needsBackground);
+  const { isAlarmVolumeMuted, showAlarmVolumeControl } = useAlarmVolume(isAppReady && !activeAlarm && needsBackground);
 
   const centerOnMe = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -251,6 +253,9 @@ function AppContent() {
           <StatusPill state={statusPillState} label={statusPillLabel} onPress={() => setIsSheetExpanded(true)} />
           {isBatteryRestricted && needsBackground && (
             <StatusPill state="warning" label="Bateria restrita • Toque para liberar" onPress={requestExemption} />
+          )}
+          {isAlarmVolumeMuted && (
+            <StatusPill state="warning" label="Volume de alarme no zero • Toque para ajustar" onPress={showAlarmVolumeControl} />
           )}
           {isApproximateLocation && (
             <StatusPill state="warning" label="Localização aproximada • Toque para corrigir" onPress={requestPreciseLocation} />

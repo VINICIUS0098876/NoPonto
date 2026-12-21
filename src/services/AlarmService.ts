@@ -6,6 +6,7 @@ import { getDistanceInMeters } from '../utils/distance';
 import { logger } from '../utils/logger';
 import * as StorageService from './StorageService';
 import * as NotificationService from './NotificationService';
+import AlarmPlayer from '../../modules/alarm-player';
 
 export interface RingingAlarm {
   id: number;
@@ -118,9 +119,34 @@ async function scheduleReposts(alarm: RingingAlarm, notification: NotificationSe
 }
 
 async function playLoopingSound(alarm: RingingAlarm, customAudioUri?: string | null) {
+  await stopSound();
+  if (AlarmPlayer) {
+    await playOnAlarmStream(alarm, customAudioUri ?? null);
+  } else {
+    await playWithExpoAv(alarm, customAudioUri);
+  }
+}
+
+// Android: player nativo no volume de ALARME. Toca mesmo com o volume de mídia no zero.
+async function playOnAlarmStream(alarm: RingingAlarm, customAudioUri: string | null) {
+  const player = AlarmPlayer!;
+  try {
+    const source = await player.play(customAudioUri);
+    if (source === 'default' && customAudioUri) {
+      logger.warn('Toque personalizado indisponível, tocando o padrão');
+    }
+    // Desligado enquanto o áudio carregava.
+    if (ringingAlarm !== alarm) player.stop();
+  } catch (error) {
+    logger.warn('Falha ao tocar o alarme no volume de alarme:', (error as Error).message);
+    if (ringingAlarm === alarm) Vibration.vibrate([500, 500, 500], true);
+  }
+}
+
+// Reserva (iOS ou build sem o módulo nativo): toca pelo volume de mídia.
+async function playWithExpoAv(alarm: RingingAlarm, customAudioUri?: string | null) {
   const sources: AVPlaybackSource[] = customAudioUri ? [{ uri: customAudioUri }, DEFAULT_SOUND] : [DEFAULT_SOUND];
 
-  await stopSound();
   for (const source of sources) {
     try {
       await configureAudioMode();
@@ -140,6 +166,13 @@ async function playLoopingSound(alarm: RingingAlarm, customAudioUri?: string | n
 }
 
 async function stopSound() {
+  if (AlarmPlayer) {
+    try {
+      AlarmPlayer.stop();
+    } catch (error) {
+      logger.warn('Falha ao parar o alarme:', (error as Error).message);
+    }
+  }
   const sound = currentSound;
   currentSound = null;
   // unloadAsync já interrompe a reprodução.
