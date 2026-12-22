@@ -11,18 +11,18 @@ interface Props {
 const REASONS = [
   {
     icon: 'navigation' as const,
-    title: 'Localização em primeiro plano',
-    body: 'Pra calcular a distância até o seu ponto enquanto o app está aberto.',
+    title: 'Localização precisa',
+    body: 'Pra calcular a distância até o seu ponto. Com a localização aproximada, o erro é grande demais pro alarme.',
   },
   {
     icon: 'map-pin' as const,
-    title: 'Localização em segundo plano',
-    body: 'Pra continuar monitorando e tocar o alarme mesmo com a tela bloqueada ou o celular no bolso.',
+    title: 'Monitoramento com a tela bloqueada',
+    body: 'Com um alarme ligado, o app mostra uma notificação fixa e continua acompanhando sua posição com o celular no bolso. Sem alarmes, ele para.',
   },
   {
     icon: 'bell' as const,
     title: 'Notificações',
-    body: 'Pra garantir que o alarme toque com som e vibração mesmo se o app estiver em segundo plano.',
+    body: 'Pra mostrar o alarme com o botão de desligar na tela bloqueada e lembrar dos alarmes agendados.',
   },
 ];
 
@@ -48,7 +48,7 @@ export default function PermissionPrimer({ onContinue }: Props) {
 
       <Text style={[styles.footnote, { color: colors.textSecondary }]}>
         {Platform.OS === 'android'
-          ? 'Na próxima tela, escolha "Permitir o tempo todo" na localização pra garantir que o alarme funcione com o celular no bolso.'
+          ? 'Na próxima tela, escolha "Durante o uso do app" e deixe "Precisa" selecionado.'
           : 'Na próxima tela, escolha "Permitir sempre" na localização pra garantir que o alarme funcione em segundo plano.'}
       </Text>
 

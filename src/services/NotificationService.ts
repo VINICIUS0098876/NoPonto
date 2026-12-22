@@ -56,9 +56,29 @@ export async function configureAlarmChannelAsync() {
   await Promise.all(LEGACY_CHANNEL_IDS.map((id) => Notifications.deleteNotificationChannelAsync(id)));
 }
 
-export async function requestNotificationPermissionAsync(): Promise<boolean> {
-  const { status } = await Notifications.requestPermissionsAsync();
-  return status === 'granted';
+export interface NotificationPermissionState {
+  granted: boolean;
+  // false: o sistema não mostra mais o pedido (negado de vez); só pelos Ajustes.
+  canAskAgain: boolean;
+}
+
+// granted (do response) é a permissão em si; status também considera as notificações
+// desligadas nos Ajustes. Com a permissão dada e as notificações desligadas, pedir de novo
+// não mostra nada: só os Ajustes resolvem.
+function toPermissionState(response: Notifications.NotificationPermissionsStatus): NotificationPermissionState {
+  return {
+    granted: response.status === 'granted',
+    canAskAgain: response.canAskAgain && !response.granted,
+  };
+}
+
+export async function getNotificationPermissionAsync(): Promise<NotificationPermissionState> {
+  return toPermissionState(await Notifications.getPermissionsAsync());
+}
+
+// Já respondido, o sistema devolve a resposta sem mostrar nada.
+export async function requestNotificationPermissionAsync(): Promise<NotificationPermissionState> {
+  return toPermissionState(await Notifications.requestPermissionsAsync());
 }
 
 export interface AlarmNotificationPayload {

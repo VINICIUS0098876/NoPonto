@@ -24,7 +24,6 @@ export default {
       "permissions": [
         "ACCESS_COARSE_LOCATION",
         "ACCESS_FINE_LOCATION",
-        "ACCESS_BACKGROUND_LOCATION",
         "FOREGROUND_SERVICE",
         "FOREGROUND_SERVICE_LOCATION",
         "VIBRATE",
@@ -33,7 +32,8 @@ export default {
       ],
       "blockedPermissions": [
         "com.android.vending.BILLING",
-        "android.permission.RECORD_AUDIO"
+        "android.permission.RECORD_AUDIO",
+        "android.permission.ACCESS_BACKGROUND_LOCATION"
       ],
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
@@ -48,7 +48,7 @@ export default {
         "expo-location",
         {
           "locationAlwaysAndWhenInUsePermission": "Permita que o app use o GPS em segundo plano para o alarme tocar mesmo com a tela do celular desligada no bolso.",
-          "isAndroidBackgroundLocationEnabled": true,
+          "isAndroidBackgroundLocationEnabled": false,
           "isAndroidForegroundServiceEnabled": true
         }
       ],

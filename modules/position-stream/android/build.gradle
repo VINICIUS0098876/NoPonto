@@ -1,0 +1,20 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'expo.modules.positionstream'
+version = '1.0.0'
+
+android {
+  namespace "expo.modules.positionstream"
+  defaultConfig {
+    versionCode 1
+    versionName '1.0.0'
+  }
+}
+
+dependencies {
+  // Mesma versão usada pelo expo-location.
+  implementation 'com.google.android.gms:play-services-location:21.0.1'
+}

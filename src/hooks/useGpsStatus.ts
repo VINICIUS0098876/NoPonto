@@ -4,10 +4,25 @@ import * as Location from 'expo-location';
 import * as GeolocationService from '../services/GeolocationService';
 import * as NotificationService from '../services/NotificationService';
 import * as AlarmService from '../services/AlarmService';
-import * as ScheduleService from '../services/ScheduleService';
+import * as PositionPipeline from '../services/positionPipeline';
+import * as StorageService from '../services/StorageService';
 import { logger } from '../utils/logger';
 
 const SATELLITE_TIMEOUT_MS = 18000;
+const NOTIFICATION_PROMPT_SHOWN_KEY = 'notification_prompt_shown';
+
+// No Android, "negado uma vez" e "nunca pedido" têm o mesmo status. Sem guardar que o pedido
+// já foi feito, ele reapareceria a cada abertura. Se o banco falhar, pede (inofensivo).
+function wasNotificationPromptShown(): boolean {
+  try {
+    StorageService.initDatabase();
+    return StorageService.getSetting(NOTIFICATION_PROMPT_SHOWN_KEY) !== null;
+  } catch (e) { return false; }
+}
+
+function markNotificationPromptShown() {
+  try { StorageService.setSetting(NOTIFICATION_PROMPT_SHOWN_KEY, '1'); } catch (e) { logger.log('Erro ao salvar pedido de notificação:', e); }
+}
 
 // alarm: há alarme ativo ou tocando. schedule: só esperando o horário de um agendamento.
 export type MonitoringMode = 'alarm' | 'schedule';
@@ -22,6 +37,9 @@ export interface UseGpsStatusResult {
   // Permissão concedida só como "Aproximada": o alarme não consegue disparar.
   isApproximateLocation: boolean;
   requestPreciseLocation: () => void;
+  // Notificações negadas: o alarme toca, mas sem notificação nem lembrete de agendamento.
+  notificationsDenied: boolean;
+  requestNotifications: () => void;
   showPermissionPrimer: boolean;
   isAppReady: boolean;
   finishAppSetup: () => Promise<void>;
@@ -45,11 +63,14 @@ export function useGpsStatus(): UseGpsStatusResult {
   const [satelliteTimeoutReached, setSatelliteTimeoutReached] = useState(false);
   const [satelliteWaitSkipped, setSatelliteWaitSkipped] = useState(false);
   const [isApproximateLocation, setIsApproximateLocation] = useState(false);
+  const [notificationsDenied, setNotificationsDenied] = useState(false);
   const [location, setLocation] = useState<Location.LocationObject | null>(null);
   const [isAppActive, setIsAppActive] = useState(AppState.currentState === 'active');
   const [monitoringMode, setMonitoringMode] = useState<MonitoringMode | null>(null);
   const [monitoringDescription, setMonitoringDescription] = useState('');
-  const watcherRef = useRef<GeolocationService.PositionWatcher | null>(null);
+  // O pedido de localização do sistema já foi mostrado nesta sessão. Ao voltar pro app, só
+  // os botões da tela de bloqueio pedem de novo.
+  const foregroundRequestedRef = useRef(false);
 
   const setMonitoring = useCallback((mode: MonitoringMode | null, description: string) => {
     setMonitoringMode(mode);
@@ -59,10 +80,16 @@ export function useGpsStatus(): UseGpsStatusResult {
   const finishAppSetup = useCallback(async () => {
     try {
       await NotificationService.configureAlarmChannelAsync();
-      const notificationsGranted = await NotificationService.requestNotificationPermissionAsync();
-      if (!notificationsGranted) {
-        Alert.alert("Aviso", "Sem permissão de notificação, o alarme pode falhar se a tela desligar.");
-      }
+      try {
+        let notificationState: NotificationService.NotificationPermissionState;
+        if (wasNotificationPromptShown()) {
+          notificationState = await NotificationService.getNotificationPermissionAsync();
+        } else {
+          notificationState = await NotificationService.requestNotificationPermissionAsync();
+          markNotificationPromptShown();
+        }
+        setNotificationsDenied(!notificationState.granted);
+      } catch (e) { logger.log('Erro ao checar notificações:', e); }
 
       const servicesEnabled = await GeolocationService.hasServicesEnabled();
       setGpsServicesEnabled(servicesEnabled);
@@ -72,18 +99,18 @@ export function useGpsStatus(): UseGpsStatusResult {
         return;
       }
 
+      foregroundRequestedRef.current = true;
       const fgResponse = await GeolocationService.requestForegroundPermission();
       const fgStatus = fgResponse.status;
       setForegroundPermissionDenied(fgStatus !== 'granted');
       setIsApproximateLocation(isApproximate(fgResponse));
 
       if (fgStatus === 'granted') {
-        const { status: bgStatus } = await GeolocationService.requestBackgroundPermission();
-        if (bgStatus !== 'granted') {
-          Alert.alert(
-            "Confiabilidade reduzida",
-            "Sem a permissão de localização \"o tempo todo\", o alarme pode não disparar com o app minimizado ou a tela bloqueada. Dá pra ativar depois em Ajustes > Apps > NoPonto > Permissões > Localização."
-          );
+        // No Android, o serviço de primeiro plano (iniciado com o app aberto) basta, sem
+        // localização "o tempo todo". No iOS, o segundo plano precisa de "Sempre"; o sistema
+        // só mostra esse pedido uma vez.
+        if (Platform.OS === 'ios') {
+          await GeolocationService.requestBackgroundPermission();
         }
         await AlarmService.configureAudioMode();
 
@@ -139,6 +166,30 @@ export function useGpsStatus(): UseGpsStatusResult {
     );
   }, []);
 
+  const requestNotifications = useCallback(async () => {
+    try {
+      const current = await NotificationService.getNotificationPermissionAsync();
+      if (current.granted) {
+        setNotificationsDenied(false);
+        return;
+      }
+      // Negado de vez, ou desligado nos Ajustes: o sistema não mostra mais o pedido.
+      if (!current.canAskAgain) {
+        Alert.alert(
+          "Notificações desligadas",
+          "Sem notificações, o alarme toca sem o botão de desligar na tela bloqueada e os alarmes agendados não são lembrados. Ative em Ajustes > Notificações.",
+          [
+            { text: "Agora não", style: "cancel" },
+            { text: "Abrir Ajustes", onPress: () => Linking.openSettings() },
+          ]
+        );
+        return;
+      }
+      const response = await NotificationService.requestNotificationPermissionAsync();
+      setNotificationsDenied(!response.granted);
+    } catch (e) { logger.log('Erro ao pedir notificações:', e); }
+  }, []);
+
   const retrySatelliteFix = useCallback(async () => {
     try {
       const fastLocation = await GeolocationService.getLastKnownPosition();
@@ -186,13 +237,27 @@ export function useGpsStatus(): UseGpsStatusResult {
   }, []);
 
   // Reconfirma GPS/permissão quando o usuário volta do app de Ajustes, sem precisar
-  // apertar manualmente em "tentar de novo".
+  // apertar manualmente em "tentar de novo". Só confere o estado: um pedido do sistema
+  // reaparecendo a cada volta pro app seria insistente. A exceção é quando o GPS estava
+  // desligado e a localização ainda nunca foi pedida.
   useEffect(() => {
     if (!isAppReady || (gpsServicesEnabled && !foregroundPermissionDenied)) return;
     const subscription = AppState.addEventListener('change', (nextState) => {
-      if (nextState === 'active') {
-        finishAppSetup();
-      }
+      if (nextState !== 'active') return;
+      (async () => {
+        const servicesEnabled = await GeolocationService.hasServicesEnabled();
+        if (!servicesEnabled) {
+          setGpsServicesEnabled(false);
+          return;
+        }
+        const { status } = await GeolocationService.getForegroundPermissionStatus();
+        if (status === 'granted' || !foregroundRequestedRef.current) {
+          await finishAppSetup();
+        } else {
+          setGpsServicesEnabled(true);
+          setForegroundPermissionDenied(true);
+        }
+      })().catch((e) => logger.log('Erro ao reconferir permissões:', e));
     });
     return () => subscription.remove();
   }, [isAppReady, gpsServicesEnabled, foregroundPermissionDenied, finishAppSetup]);
@@ -209,42 +274,34 @@ export function useGpsStatus(): UseGpsStatusResult {
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (nextState) => {
       setIsAppActive(nextState === 'active');
-      // O usuário pode ter trocado a precisão nos Ajustes.
+      // O usuário pode ter trocado a precisão ou as notificações nos Ajustes.
       if (nextState === 'active') {
         GeolocationService.getForegroundPermissionStatus()
           .then((response) => setIsApproximateLocation(isApproximate(response)))
+          .catch(() => undefined);
+        NotificationService.getNotificationPermissionAsync()
+          .then((state) => setNotificationsDenied(!state.granted))
           .catch(() => undefined);
       }
     });
     return () => subscription.remove();
   }, []);
 
-  useEffect(() => {
-    // Tudo checado aqui, e não em efeitos: o React não garante renderizar com a tela apagada.
-    const watcher = GeolocationService.createPositionWatcher((newLocation) => {
-      setLocation(newLocation);
-      try {
-        if (ScheduleService.activateDueSchedules().length > 0) {
-          watcher.setProfile('precise').catch((e) => logger.log('Erro ao aumentar a precisão:', e));
-        }
-      } catch (e) { logger.log('Erro ao checar agendamentos:', e); }
-      AlarmService.processPositions([newLocation]).catch((e) => logger.log('Erro ao checar proximidade:', e));
-    });
-    watcherRef.current = watcher;
-    return () => {
-      watcherRef.current = null;
-      watcher.setProfile(null).catch(() => undefined);
-    };
-  }, []);
+  // Só mostra a posição na tela. A checagem do alarme fica no positionPipeline, fora do React.
+  useEffect(() => PositionPipeline.addPositionListener(setLocation), []);
 
   // Com um alarme ativo, o GPS direto continua com a tela bloqueada: ele não passa pela fila
-  // de jobs do Android, que atrasa as entregas da task.
+  // de jobs do Android, que atrasa as entregas da task. Não para ao desmontar: fechar o app
+  // nos recentes desmonta o React, mas o alarme precisa continuar.
   const needsPreciseWatch = isAppActive || monitoringMode === 'alarm';
-  const watchProfile = !isAppReady ? null : needsPreciseWatch ? 'precise' : monitoringMode === 'schedule' ? 'standby' : null;
+  const watchProfile = needsPreciseWatch ? 'precise' : monitoringMode === 'schedule' ? 'standby' : null;
 
   useEffect(() => {
-    watcherRef.current?.setProfile(watchProfile).catch((e) => logger.log('Erro ao iniciar rastreamento:', e));
-  }, [watchProfile]);
+    // Antes de o app ficar pronto o modo ainda não é conhecido: não mexe no que já está rodando
+    // (ao reabrir o app com um alarme ativo, o GPS não pode piscar).
+    if (!isAppReady) return;
+    PositionPipeline.positionWatcher.setProfile(watchProfile).catch((e) => logger.log('Erro ao iniciar rastreamento:', e));
+  }, [isAppReady, watchProfile]);
 
   // O foreground service mantém processo e GPS vivos com a tela apagada. Só é ligado ou
   // desligado com o app visível, então um alarme que dispare em segundo plano não perde o
@@ -275,6 +332,8 @@ export function useGpsStatus(): UseGpsStatusResult {
     satelliteWaitSkipped,
     isApproximateLocation,
     requestPreciseLocation,
+    notificationsDenied,
+    requestNotifications,
     showPermissionPrimer,
     isAppReady,
     finishAppSetup,

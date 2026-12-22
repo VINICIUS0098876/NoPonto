@@ -46,6 +46,7 @@ function AppContent() {
   const {
     location, gpsServicesEnabled, foregroundPermissionDenied,
     satelliteTimeoutReached, satelliteWaitSkipped, isApproximateLocation, requestPreciseLocation,
+    notificationsDenied, requestNotifications,
     showPermissionPrimer, isAppReady,
     finishAppSetup, retryGpsCheck, skipSatelliteWait, retrySatelliteFix,
     openLocationSettings, openAppSettings, setMonitoring,
@@ -253,6 +254,9 @@ function AppContent() {
           <StatusPill state={statusPillState} label={statusPillLabel} onPress={() => setIsSheetExpanded(true)} />
           {isBatteryRestricted && needsBackground && (
             <StatusPill state="warning" label="Bateria restrita • Toque para liberar" onPress={requestExemption} />
+          )}
+          {notificationsDenied && needsBackground && (
+            <StatusPill state="warning" label="Notificações desligadas • Toque para permitir" onPress={requestNotifications} />
           )}
           {isAlarmVolumeMuted && (
             <StatusPill state="warning" label="Volume de alarme no zero • Toque para ajustar" onPress={showAlarmVolumeControl} />

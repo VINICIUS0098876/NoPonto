@@ -1,5 +1,6 @@
 import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
+import PositionStream, { StreamPosition } from '../../modules/position-stream';
 
 export const LOCATION_TASK_NAME = 'background-location-task';
 
@@ -53,26 +54,61 @@ export interface PositionWatcher {
   setProfile: (profile: TrackingProfile | null) => Promise<void>;
 }
 
-// Entrega as posições direto pro JS. Sustentado pelo foreground service, continua funcionando
-// (e pode trocar de perfil) com a tela bloqueada. As trocas são serializadas, e a assinatura
-// nova começa antes de a antiga ser encerrada.
-export function createPositionWatcher(onUpdate: (location: Location.LocationObject) => void): PositionWatcher {
+function toLocationObject(position: StreamPosition): Location.LocationObject {
+  return {
+    coords: {
+      latitude: position.latitude,
+      longitude: position.longitude,
+      accuracy: position.accuracy,
+      altitude: null,
+      altitudeAccuracy: null,
+      heading: null,
+      speed: null,
+    },
+    timestamp: position.timestamp,
+  };
+}
+
+// Entrega as posições direto pro JS. No Android usa o módulo nativo position-stream, que
+// continua com a tela bloqueada (sustentado pelo foreground service). Sem ele (iOS), usa o
+// watchPositionAsync, que o expo-location pausa quando o app sai da tela. As trocas de perfil
+// são serializadas.
+export function createPositionWatcher(onUpdate: (locations: Location.LocationObject[]) => void): PositionWatcher {
   let currentProfile: TrackingProfile | null = null;
   let subscription: Location.LocationSubscription | null = null;
   let pendingChange: Promise<void> = Promise.resolve();
 
-  const applyProfile = async (profile: TrackingProfile | null) => {
-    if (profile === currentProfile) return;
+  const nativeStream = PositionStream;
+  nativeStream?.addListener('onPositions', ({ positions }) => {
+    if (positions.length > 0) onUpdate(positions.map(toLocationObject));
+  });
+
+  const applyNativeProfile = (stream: NonNullable<typeof PositionStream>, profile: TrackingProfile | null) => {
+    if (profile) stream.start(profile);
+    else stream.stop();
+    currentProfile = profile;
+  };
+
+  // A assinatura nova começa antes de a antiga ser encerrada.
+  const applyExpoProfile = async (profile: TrackingProfile | null) => {
     const previous = subscription;
     if (profile) {
-      const { status } = await getForegroundPermissionStatus();
-      if (status !== 'granted') return;
-      subscription = await Location.watchPositionAsync(WATCH_CONFIG[profile], onUpdate);
+      subscription = await Location.watchPositionAsync(WATCH_CONFIG[profile], (location) => onUpdate([location]));
     } else {
       subscription = null;
     }
     currentProfile = profile;
     previous?.remove();
+  };
+
+  const applyProfile = async (profile: TrackingProfile | null) => {
+    if (profile === currentProfile) return;
+    if (profile) {
+      const { status } = await getForegroundPermissionStatus();
+      if (status !== 'granted') return;
+    }
+    if (nativeStream) applyNativeProfile(nativeStream, profile);
+    else await applyExpoProfile(profile);
   };
 
   return {

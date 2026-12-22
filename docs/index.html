@@ -77,7 +77,7 @@
     <section class="summary" aria-labelledby="resumo">
       <h2 id="resumo">Resumo</h2>
       <ul>
-        <li>O NoPonto usa sua localização, inclusive em segundo plano, somente para disparar o alarme quando você se aproxima do destino.</li>
+        <li>O NoPonto usa sua localização somente para disparar o alarme quando você se aproxima do destino. Com um alarme ligado, isso continua com a tela bloqueada, sempre com uma notificação visível.</li>
         <li>Esse cálculo é feito no seu próprio aparelho. Nós não temos servidores que recebam sua localização.</li>
         <li>Não há cadastro, anúncios nem ferramentas de análise de uso.</li>
         <li>Não vendemos seus dados nem os compartilhamos para publicidade.</li>
@@ -91,16 +91,17 @@
 
     <section aria-labelledby="localizacao">
       <h2 id="localizacao">2. Localização</h2>
-      <p><strong>O NoPonto acessa dados de localização precisa para disparar o alarme de proximidade, mesmo quando o aplicativo está em segundo plano ou a tela está bloqueada.</strong></p>
+      <p><strong>O NoPonto acessa dados de localização precisa para disparar o alarme de proximidade, inclusive com a tela bloqueada, enquanto houver um alarme ativo ou agendado.</strong></p>
+      <p>O aplicativo pede apenas a permissão de localização “durante o uso do app”. Ele não pede acesso à localização “o tempo todo”.</p>
       <h3>Com o aplicativo aberto</h3>
       <p>A localização é usada para mostrar sua posição no mapa, calcular a distância até o destino e verificar se você entrou no raio do alarme.</p>
-      <h3>Em segundo plano ou com a tela bloqueada</h3>
-      <p>O acesso em segundo plano só acontece quando existe um alarme ativo ou agendado:</p>
+      <h3>Com a tela bloqueada ou o aplicativo minimizado</h3>
+      <p>Quando você liga ou agenda um alarme com o aplicativo aberto, o NoPonto inicia um serviço em primeiro plano, que continua funcionando depois que você bloqueia a tela:</p>
       <ul>
         <li><strong>Alarme ativo:</strong> a localização precisa é verificada continuamente para que o alarme toque na hora certa.</li>
         <li><strong>Alarme agendado:</strong> enquanto o horário não chega, a localização é consultada com menos frequência e em modo econômico, para que o aplicativo possa ativar o alarme sozinho.</li>
       </ul>
-      <p>Durante esse período, o Android exibe uma notificação do NoPonto. Sem alarmes ativos ou agendados, o acesso em segundo plano é encerrado.</p>
+      <p>Durante esse período, o Android exibe uma notificação fixa do NoPonto. Sem alarmes ativos ou agendados, o serviço é encerrado e a localização deixa de ser acessada.</p>
       <h3>Como a localização é tratada</h3>
       <p>A comparação entre sua posição e o destino é feita no próprio aparelho. O NoPonto não guarda histórico de trajetos, não envia sua posição a servidores nossos e não usa a localização para publicidade ou criação de perfis.</p>
       <p>A posição é obtida pelos serviços de localização do Android, que podem incluir o Google Play Services, conforme as configurações do aparelho e a <a href="https://policies.google.com/privacy?hl=pt-BR">Política de Privacidade do Google</a>.</p>
@@ -134,10 +135,8 @@
       <dl>
         <dt>Localização precisa e aproximada</dt>
         <dd>Mostrar sua posição no mapa e calcular a distância até o destino.</dd>
-        <dt>Localização em segundo plano</dt>
-        <dd>Manter o alarme funcionando com o aplicativo minimizado ou a tela bloqueada.</dd>
-        <dt>Serviço em primeiro plano</dt>
-        <dd>Manter o monitoramento ativo, com uma notificação visível.</dd>
+        <dt>Serviço em primeiro plano (localização)</dt>
+        <dd>Manter o alarme funcionando com o aplicativo minimizado ou a tela bloqueada, com uma notificação visível.</dd>
         <dt>Notificações</dt>
         <dd>Avisar sobre a chegada ao destino e lembrar dos alarmes agendados.</dd>
         <dt>Áudio e vibração</dt>
@@ -147,7 +146,7 @@
         <dt>Internet</dt>
         <dd>Carregar o mapa e buscar endereços.</dd>
       </dl>
-      <p>Você pode mudar essas autorizações nas configurações do Android. Sem acesso à localização, o alarme não funciona. Sem o acesso em segundo plano ou as notificações, ele pode falhar com a tela bloqueada.</p>
+      <p>Você pode mudar essas autorizações nas configurações do Android. Sem acesso à localização precisa, o alarme não funciona. Sem as notificações, o alarme ainda toca, mas sem o botão de desligar na tela bloqueada e sem os lembretes dos alarmes agendados.</p>
     </section>
 
     <section aria-labelledby="compartilhamento">
