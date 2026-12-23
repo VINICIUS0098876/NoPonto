@@ -24,10 +24,6 @@ Quem depende de ônibus, fretado, BRT ou trem de superfície em trajetos longos 
       <img src="assets/screenshots/alarme-disparado.jpg" width="220" /><br />
       Alarme Disparado
     </td>
-    <td align="center">
-      <img src="assets/screenshots/painel-destinos.jpg" width="220" /><br />
-      Painel de Destinos
-    </td>
   </tr>
 </table>
 
