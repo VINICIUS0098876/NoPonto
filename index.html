@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NoPonto: o alarme que toca antes do seu ponto</title>
+  <meta name="description" content="Marque onde quer descer, bloqueie a tela e pode cochilar. O NoPonto toca e vibra quando o ônibus chega perto. Entre na lista do Teste Fechado no Android.">
+  <meta name="theme-color" content="#1b4bd0">
+  <link rel="canonical" href="https://vinicius0098876.github.io/NoPonto/">
+  <link rel="icon" type="image/png" href="assets/favicon.png">
+  <link rel="preload" href="assets/site/overpass.woff2" as="font" type="font/woff2" crossorigin>
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="pt_BR">
+  <meta property="og:site_name" content="NoPonto">
+  <meta property="og:url" content="https://vinicius0098876.github.io/NoPonto/">
+  <meta property="og:title" content="Pode cochilar. O NoPonto toca antes do seu ponto.">
+  <meta property="og:description" content="Alarme por GPS para quem anda de ônibus. Entre na lista do Teste Fechado no Android.">
+  <meta property="og:image" content="https://vinicius0098876.github.io/NoPonto/assets/site/compartilhar.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <style>
+    @font-face {
+      font-family: Overpass;
+      src: url(assets/site/overpass.woff2) format("woff2");
+      font-weight: 400 900;
+      font-display: swap;
+    }
+    :root {
+      --onibus: #1b4bd0;
+      --onibus-fundo: #143aa6;
+      --bone: #facc15;
+      --ambar: #f59e0b;
+      --noite: #0b0f19;
+      --tinta: #111c3a;
+      --tinta-leve: #48557a;
+      --dia: #f2f5fd;
+      --linha: #c9d4f0;
+    }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; }
+    html { -webkit-text-size-adjust: 100%; }
+    body { background: var(--dia); color: var(--tinta); font: 400 1.0625rem/1.55 Overpass, "Segoe UI", Roboto, sans-serif; }
+    h1, h2, h3 { line-height: 1.12; text-wrap: balance; letter-spacing: -0.015em; }
+    h2 { font-size: clamp(1.7rem, 6.2vw, 2.4rem); font-weight: 800; }
+    h3 { font-size: 1.2rem; font-weight: 750; }
+    a { color: inherit; text-underline-offset: 0.18em; }
+    :focus-visible { outline: 3px solid var(--ambar); outline-offset: 3px; border-radius: 4px; }
+    .miolo { width: min(68rem, 100% - 2.5rem); margin-inline: auto; }
+
+    .botao {
+      display: inline-block; padding: 1.02rem 1.6rem 0.88rem; border-radius: 0.7rem;
+      background: var(--bone); color: var(--noite); font-size: 1.15rem; font-weight: 800; line-height: 1.2;
+      text-align: center; text-decoration: none; box-shadow: 0 4px 0 #b98a06;
+    }
+    .botao:hover { background: #ffd93b; }
+    .botao:active { transform: translateY(3px); box-shadow: 0 1px 0 #b98a06; }
+    .botao:focus-visible { outline-color: #fff; }
+
+    /* Primeira tela */
+    .topo { position: relative; overflow: hidden; background: var(--onibus); color: #fff; }
+    .topo .miolo { display: flex; flex-direction: column; height: 100vh; height: 100svh; min-height: 34rem; max-height: 50rem; }
+    .marca { display: flex; align-items: center; gap: 0.55rem; padding-top: 0.9rem; font-size: 1.15rem; font-weight: 800; }
+    .marca img { width: 2rem; height: 2rem; border-radius: 0.5rem; }
+    .topo h1 { margin-top: clamp(0.8rem, 3svh, 1.8rem); font-size: clamp(2rem, 9.6vw, 2.9rem); font-weight: 900; }
+    .topo .apoio { margin-top: 0.7rem; max-width: 34rem; line-height: 1.42; }
+    .topo .botao { margin-top: 1rem; }
+    .topo .nota { margin-top: 0.85rem; font-size: 0.98rem; font-weight: 600; text-align: center; }
+    .cena { position: relative; flex: 1; min-height: 9rem; margin-top: 1.3rem; }
+    .celular {
+      position: absolute; left: 50%; top: 0; bottom: 0; width: 13.5rem; translate: -50% 0; overflow: hidden;
+      border: 0.4rem solid #05070d; border-bottom: 0; border-radius: 1.8rem 1.8rem 0 0; background: var(--noite);
+    }
+    /* O print tem muito vazio em cima: a janela mostra da figura do ônibus para baixo */
+    .celular img { display: block; width: 100%; height: auto; margin-top: -54%; }
+    /* Os arcos somem antes de chegar no texto */
+    .ondas { position: absolute; inset: 0 -1.25rem; overflow: hidden; -webkit-mask: linear-gradient(transparent 0.5rem, #000 6rem); mask: linear-gradient(transparent 0.5rem, #000 6rem); }
+    .ondas i { position: absolute; left: calc(50% - 9.5rem); top: 0; width: 19rem; height: 19rem; border: 0.3rem solid var(--ambar); border-radius: 50%; opacity: 0.85; }
+    .ondas i + i { scale: 1.3; opacity: 0.5; }
+    .ondas i + i + i { scale: 1.6; opacity: 0.25; }
+    @media (prefers-reduced-motion: no-preference) {
+      .ondas i { animation: chega 0.9s 0.25s cubic-bezier(0.2, 0.9, 0.3, 1.2) backwards; }
+      .ondas i + i { animation-delay: 0.4s; }
+      .ondas i + i + i { animation-delay: 0.55s; }
+      @keyframes chega { from { scale: 0.5; opacity: 0; } }
+    }
+
+    /* Dúvidas rápidas */
+    .duvidas { padding-block: 2.6rem 3.4rem; background: #fff; }
+    .duvidas dl { display: grid; gap: 1.5rem; margin-top: 1.4rem; }
+    dt { font-size: 1.2rem; font-weight: 800; line-height: 1.25; }
+    dd { margin: 0.3rem 0 0; color: var(--tinta-leve); max-width: 38rem; }
+
+    /* Linha do ônibus */
+    .linha { padding-block: 3.6rem; }
+    .paradas { list-style: none; padding: 0; margin-top: 2rem; }
+    .paradas li { position: relative; padding: 0 0 2.1rem 3.6rem; }
+    .paradas li::before { content: ""; position: absolute; left: 1.2rem; top: 0.6rem; bottom: -0.6rem; width: 0.4rem; background: var(--onibus); }
+    .paradas li::after { content: ""; position: absolute; left: 0.75rem; top: 0; width: 1.3rem; height: 1.3rem; border: 0.35rem solid var(--onibus); border-radius: 50%; background: var(--dia); }
+    .paradas li:last-child { padding-bottom: 0.6rem; }
+    .paradas li:last-child::before { display: none; }
+    .paradas li:last-child::after { background: var(--onibus); box-shadow: 0 0 0 0.6rem #fbdfae, 0 0 0 0.8rem var(--ambar); }
+    .paradas p { margin-top: 0.3rem; color: var(--tinta-leve); max-width: 34rem; }
+
+    /* Onde funciona */
+    .onde { padding-block: 3.6rem; background: #fff; }
+    .onde .lados { display: grid; gap: 1.8rem; margin-top: 1.8rem; }
+    .onde .sim { padding-left: 1.1rem; border-left: 0.4rem solid var(--onibus); }
+    .onde .nao { padding-left: 1.1rem; border-left: 0.4rem dashed var(--linha); }
+    .onde p { margin-top: 0.35rem; color: var(--tinta-leve); max-width: 34rem; }
+
+    /* Convite final */
+    .convite { padding-block: 3.8rem; background: var(--onibus); color: #fff; }
+    .convite p { margin-top: 0.8rem; max-width: 36rem; }
+    .convite .botao { margin-top: 1.6rem; }
+
+    footer { padding-block: 2rem 2.6rem; background: var(--noite); color: #d5def5; font-size: 0.98rem; }
+    footer ul { display: flex; flex-wrap: wrap; gap: 0.4rem 1.6rem; padding: 0; list-style: none; }
+    footer a { display: inline-block; padding-block: 0.6rem; }
+
+    @media (max-width: 51.99rem) {
+      .botao { display: block; }
+    }
+    /* Telas baixas: o texto cede espaço para o alarme continuar aparecendo */
+    @media (max-width: 51.99rem) and (max-height: 40rem) {
+      .topo h1 { font-size: clamp(1.75rem, 8.4vw, 2.2rem); }
+      .topo .apoio { font-size: 1rem; }
+      .cena { margin-top: 0.9rem; }
+      .celular { width: 11.5rem; }
+    }
+    @media (min-width: 52rem) {
+      .topo .miolo { display: grid; grid-template-columns: 1.25fr 1fr; grid-template-rows: auto 1fr auto auto auto 1fr; column-gap: 3rem; height: min(100vh, 46rem); min-height: 38rem; }
+      .topo .miolo > * { grid-column: 1; justify-self: start; }
+      .topo h1 { align-self: end; margin-top: 3.5rem; font-size: clamp(2.6rem, 4.6vw, 3.6rem); }
+      .topo .apoio { margin-top: 1.2rem; max-width: 30rem; font-size: 1.2rem; }
+      .topo .botao { margin-top: 1.8rem; }
+      .topo .nota { text-align: left; }
+      .topo .miolo > .cena { grid-column: 2; grid-row: 1 / -1; justify-self: stretch; margin-top: 7rem; }
+      .celular { width: 19rem; border-width: 0.55rem; border-radius: 2.6rem 2.6rem 0 0; }
+      .celular img { margin-top: -24%; }
+      .ondas { inset: -7rem -8rem 0; -webkit-mask: none; mask: none; overflow: visible; }
+      .ondas i { left: calc(50% - 13rem); top: 7rem; width: 26rem; height: 26rem; }
+      .ondas i + i { scale: 1.25; }
+      .ondas i + i + i { scale: 1.5; }
+      .duvidas dl { grid-template-columns: repeat(3, 1fr); gap: 2.5rem; }
+      .paradas { display: grid; grid-template-columns: repeat(4, 1fr); }
+      .paradas li { padding: 3rem 1.8rem 0 0; }
+      .paradas li::before { left: 0.6rem; right: -0.6rem; top: 0.45rem; bottom: auto; width: auto; height: 0.4rem; }
+      .paradas li::after { left: 0; }
+      .onde .lados { grid-template-columns: 1fr 1fr; gap: 3rem; }
+      .linha, .onde, .convite { padding-block: 5rem; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topo">
+    <div class="miolo">
+      <div class="marca"><img src="assets/site/icone.png" alt="" width="64" height="64">NoPonto</div>
+      <h1>Pode cochilar. O NoPonto toca antes do seu ponto.</h1>
+      <p class="apoio">Marque onde quer descer, bloqueie a tela e guarde o celular no bolso. Chegou perto, ele toca e vibra.</p>
+      <a class="botao" href="https://forms.gle/X5RQG31zNLbHMQEq5">Quero testar no Android</a>
+      <p class="nota">Grátis, em Teste Fechado</p>
+      <div class="cena">
+        <div class="ondas" aria-hidden="true"><i></i><i></i><i></i></div>
+        <div class="celular"><img src="assets/screenshots/alarme-disparado.jpg" width="738" height="1600" alt="Tela do alarme do NoPonto tocando: “Acorda! Chegou em: Casa”, com um botão grande para desligar."></div>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="duvidas" aria-labelledby="t-duvidas">
+      <div class="miolo">
+        <h2 id="t-duvidas">Antes de se inscrever</h2>
+        <dl>
+          <div>
+            <dt>É grátis?</dt>
+            <dd>Sim. Participar do teste não custa nada, e o app não pede conta nem login.</dd>
+          </div>
+          <div>
+            <dt>Funciona em qual celular?</dt>
+            <dd>Só Android, por enquanto.</dd>
+          </div>
+          <div>
+            <dt>O que acontece depois?</dt>
+            <dd>Você preenche o formulário com o Gmail que usa na Play Store. Quando seu acesso for liberado, recebe o link oficial para instalar. O combinado é manter o app por 14 dias e abrir de vez em quando.</dd>
+          </div>
+        </dl>
+      </div>
+    </section>
+
+    <section class="linha" aria-labelledby="t-linha">
+      <div class="miolo">
+        <h2 id="t-linha">Do embarque ao seu ponto</h2>
+        <ol class="paradas">
+          <li>
+            <h3>Marque o destino</h3>
+            <p>Toque no mapa ou busque o endereço.</p>
+          </li>
+          <li>
+            <h3>Escolha a distância</h3>
+            <p>O aviso pode tocar de 100 metros a 5 quilômetros antes.</p>
+          </li>
+          <li>
+            <h3>Ative e guarde o celular</h3>
+            <p>Com o alarme ativado, ele acompanha a viagem mesmo com a tela bloqueada.</p>
+          </li>
+          <li>
+            <h3>Acorde perto do ponto</h3>
+            <p>Entrou na distância escolhida, o celular toca e vibra. Dá tempo de levantar e puxar a cordinha.</p>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="onde" aria-labelledby="t-onde">
+      <div class="miolo">
+        <h2 id="t-onde">Onde funciona e do que precisa</h2>
+        <div class="lados">
+          <div class="sim">
+            <h3>Com sinal de GPS, funciona</h3>
+            <p>A céu aberto: ônibus da cidade, ônibus de viagem, fretado, BRT e trem de superfície.</p>
+          </div>
+          <div class="nao">
+            <h3>Metrô subterrâneo e túnel, não</h3>
+            <p>O sinal de GPS não chega debaixo da terra, então o alarme não consegue saber onde você está.</p>
+          </div>
+          <div class="sim">
+            <h3>Alarme ativado toca sem internet</h3>
+            <p>A internet só é necessária para carregar o mapa e buscar endereços.</p>
+          </div>
+          <div class="sim">
+            <h3>Sua localização fica no aparelho</h3>
+            <p>Ela serve para calcular a distância até o destino. Veja a <a href="docs/">política de privacidade</a>.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="convite" aria-labelledby="t-convite">
+      <div class="miolo">
+        <h2 id="t-convite">Teste no seu caminho de todo dia</h2>
+        <p>O NoPonto está em Teste Fechado e ainda não abriu para todo mundo. Quem entra agora usa antes e conta o que precisa melhorar.</p>
+        <a class="botao" href="https://forms.gle/X5RQG31zNLbHMQEq5">Quero testar no Android</a>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="miolo">
+      <ul>
+        <li><a href="https://www.instagram.com/no_ponto_ofcc/">Instagram</a></li>
+        <li><a href="docs/">Política de privacidade</a></li>
+        <li><a href="https://github.com/VINICIUS0098876/NoPonto">Código no GitHub</a></li>
+      </ul>
+    </div>
+  </footer>
+</body>
+</html>

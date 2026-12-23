@@ -6,26 +6,20 @@ Alarme baseado em geolocalização para transporte público — monitora a dist�
 ![Expo](https://img.shields.io/badge/Expo-SDK%2054-000020?logo=expo&logoColor=white&style=flat-square)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6?logo=typescript&logoColor=white&style=flat-square)
 ![Android](https://img.shields.io/badge/Android-3DDC84?logo=android&logoColor=white&style=flat-square)
-![Status](https://img.shields.io/badge/status-v1.0%20%E2%80%A2%20Beta-F59E0B?style=flat-square)
+![Status](https://img.shields.io/badge/status-v1.0%20%E2%80%A2%20Teste%20Fechado-F59E0B?style=flat-square)
 
 ## Sobre o projeto
 
-Quem depende de ônibus, metrô ou trem em trajetos longos — especialmente à noite — corre o risco de cochilar e passar do ponto. O NoPonto resolve isso: o usuário escolhe um destino no mapa, define um raio de alerta e o app passa a monitorar a localização em segundo plano. Ao entrar no raio configurado, dispara um alarme sonoro e vibratório, com opção de agendamento automático por dia da semana e horário.
+Quem depende de ônibus, fretado, BRT ou trem de superfície em trajetos longos — especialmente à noite — corre o risco de cochilar e passar do ponto. O NoPonto resolve isso: o usuário escolhe um destino no mapa, define um raio de alerta e o app passa a monitorar a localização em segundo plano. Ao entrar no raio configurado, dispara um alarme sonoro e vibratório. Como depende do sinal de GPS, não funciona em metrô subterrâneo nem em túneis.
 
 ## Telas do aplicativo
 
 <table>
   <tr>
     <td align="center">
-      <img src="assets/screenshots/mapa-escuro.jpg" width="220" /><br />
-      Mapa Escuro
-    </td>
-    <td align="center">
       <img src="assets/screenshots/configurar-alarme.jpg" width="220" /><br />
       Configurar Alarme
     </td>
-  </tr>
-  <tr>
     <td align="center">
       <img src="assets/screenshots/alarme-disparado.jpg" width="220" /><br />
       Alarme Disparado
@@ -42,8 +36,8 @@ Quem depende de ônibus, metrô ou trem em trajetos longos — especialmente à 
 - **Monitoramento contínuo em segundo plano** via `expo-task-manager` e serviço de primeiro plano (foreground service) no Android — continua funcionando com o app minimizado ou a tela bloqueada.
 - **Mapa vetorial nativo** com MapLibre e estilos do MapTiler (`streets-v2` / `streets-v2-dark`), tema claro/escuro automático (baseado no horário) ou manual, e ponto de localização nativo com movimento suave.
 - **Busca de endereços** com debounce e seleção rápida tocando diretamente no mapa.
-- **Alarmes configuráveis:** raio de alerta personalizável (chips rápidos de 300–1000m ou slider customizado, validado no intervalo de 100–5000m), som, vibração, toque personalizado e agendamento inteligente por dias da semana e horário.
-- **Agendamento com o app fechado na tela:** o alarme liga sozinho no horário marcado enquanto o app estiver em segundo plano, e um lembrete do sistema avisa mesmo se ele tiver sido encerrado.
+- **Alarmes configuráveis:** raio de alerta personalizável (chips rápidos de 300–1000m ou slider customizado, validado no intervalo de 100–5000m), som, vibração, toque personalizado e agendamento por dias da semana e horário.
+- **Agendamento com restrição:** o alarme agendado depende de o Android não ter encerrado o app antes do horário. Se isso acontecer, ele vira apenas um lembrete. O caminho mais confiável é ativar o destino no início da viagem.
 - **Armazenamento 100% local e offline-first** com `expo-sqlite` — o app funciona sem conexão, exceto para carregar os tiles do mapa e a busca de endereços.
 
 ## Arquitetura e segurança
@@ -121,4 +115,4 @@ Decisões de confiabilidade e segurança:
 
 ## Status do projeto
 
-O NoPonto está na fase **v1.0 • Beta**, em testes internos antes do lançamento em Acesso Antecipado na Google Play Store.
+O NoPonto (v1.0) está em **Teste Fechado** na Google Play Store, só para Android, e ainda não está aberto ao público. Para participar, [entre na lista de testadores](https://forms.gle/X5RQG31zNLbHMQEq5).
